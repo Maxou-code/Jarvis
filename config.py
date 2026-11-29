@@ -8,7 +8,7 @@ CONTENT_MAX_WIDTH = 1300
 ENTRY_MAX_WIDTH = 950
 CONTENT_SIDE_MARGIN = 34
 URL = "http://localhost:11434/api/chat"
-WORKSPACE = Path.home() / "Jarvis_Workspace"
+WORKSPACE = Path.home() / "JarvisWorkspace"
 WORKSPACE.mkdir(parents=True, exist_ok=True)
 
 CONFIG_FILE = WORKSPACE / "jarvis_config.json"
