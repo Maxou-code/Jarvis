@@ -6,6 +6,11 @@
 
 ![Interface générale de JARVIS](Images/Interface.png)
 
+Les icônes de l'interface sont fournies par **[Font Awesome Free](https://fontawesome.com/)**,
+sous licence Font Awesome Free. Les fichiers SVG utilisés sont conservés dans
+[`Icons/`](Icons/) avec leurs mentions de licence ; les détails figurent dans
+[`Docs/credits.md`](Docs/credits.md).
+
 ## Sommaire
 
 - [Fonctionnalités](#fonctionnalités)
@@ -23,6 +28,7 @@
 - [Dépannage](#dépannage)
 - [Développement et tests](#développement-et-tests)
 - [Structure du dépôt](#structure-du-dépôt)
+- [Documentation détaillée](#documentation-détaillée)
 - [Contributions et licence](#contributions-et-licence)
 
 ## Fonctionnalités
@@ -337,6 +343,21 @@ Jarvis2.0/
 ├── Images/                    # Captures d'écran
 └── Icons/                     # Icônes de l'interface
 ```
+
+## Documentation détaillée
+
+La documentation détaillée est organisée dans [`Docs/`](Docs/) :
+
+- [`Docs/README.md`](Docs/README.md) : index de la documentation ;
+- [`Docs/installation.md`](Docs/installation.md) : installation, Ollama et modèles ;
+- [`Docs/configuration.md`](Docs/configuration.md) : paramètres, workspace et variables ;
+- [`Docs/architecture.md`](Docs/architecture.md) : flux de messages, composants et persistance ;
+- [`Docs/tools.md`](Docs/tools.md) : catalogue des outils proposés au modèle ;
+- [`Docs/security.md`](Docs/security.md) : chemins autorisés, runner, bureau et données locales ;
+- [`Docs/development.md`](Docs/development.md) : tests, conventions et évolution du projet ;
+- [`Docs/cadquery.md`](Docs/cadquery.md) : aide-mémoire CadQuery ;
+- [`Docs/engineering.md`](Docs/engineering.md) : outils numériques et rapports techniques ;
+- [`Docs/credits.md`](Docs/credits.md) : ressources tierces utilisées par l'interface.
 
 ## Contributions et licence
 

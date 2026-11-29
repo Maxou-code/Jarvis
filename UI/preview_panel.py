@@ -329,12 +329,9 @@ class PreviewPanel(QFrame):
         self.save_button.hide()
         toolbar.insertWidget(3, self.save_button)
 
-        self.detach_button = QPushButton("Fenêtre séparée")
-        self.detach_button.setFixedHeight(25)
-        self.detach_button.setStyleSheet(
-            "QPushButton { padding: 3px 6px; font-size: 11px; }"
-        )
-        self.detach_button.setToolTip("Ouvrir cet aperçu dans une fenêtre séparée")
+        self.detach_button = QPushButton()
+        self.detach_button.setIcon(QIcon("Icons/window-restore-solid-full.svg"))
+        self.detach_button.setToolTip("Ouvrir dans une fenêtre séparée")
         self.detach_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.detach_button.clicked.connect(self._detach_active_content)
         toolbar.insertWidget(4, self.detach_button)
