@@ -8,10 +8,11 @@ Pillow
 winotify
 markdown-it-py
 Pygments
+numpy
+pyvista
 
 # Outils et formats facultatifs
 cadquery
-pyvista
 ddgs
 pyperclip
 pypdf

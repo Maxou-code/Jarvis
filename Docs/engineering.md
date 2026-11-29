@@ -20,7 +20,13 @@ pour chaque demande.
   hypothèses, à la méthode, aux résultats, aux vérifications et aux limites.
 
 Le modèle peut également combiner ces outils avec `calculate`, `run_python`,
-`plot_chart` et `create_3d_model`. Les outils numériques ne constituent pas
+`plot_chart`, `plot_function`, `plot_surface` et `create_3d_model`. `plot_function`
+trace jusqu'à huit expressions en x, permet de déplacer ou zoomer la vue, et
+exporte le cadrage visible en PNG 4:3. `plot_surface` trace une expression
+z=f(x,y), dans les plages choisies pour les trois axes ; la vue se tourne à la
+souris et affiche un repère XYZ discret. Il requiert PyVista. Ces deux traceurs
+acceptent uniquement un sous-ensemble sûr d'expressions mathématiques, et non
+du code Python arbitraire. Les outils numériques ne constituent pas
 encore des solveurs FEM/CFD, des simulateurs de circuits ou un environnement de
 robotique. Une étude destinée à une utilisation réelle doit être contrôlée avec
 des données, unités, hypothèses et outils adaptés au domaine.
@@ -32,3 +38,8 @@ Pour l'équation `dy/dt = y`, demander une simulation de `y0'=y0`, `y0(0)=1`,
 sur `[0, 1]`, puis comparer au résultat analytique `e`. Pour conserver une étude,
 demander explicitement un rapport technique et vérifier les limites qu'il
 documente.
+
+Pour tracer `sin(x)` et `x^2` ensemble, préciser les deux expressions et les
+plages `x_range` et `y_range`. Pour une surface, demander par exemple
+`z=sin(sqrt(x^2+y^2))` et choisir les trois plages `x_range`, `y_range` et
+`z_range`.

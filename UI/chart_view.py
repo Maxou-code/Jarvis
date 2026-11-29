@@ -4,6 +4,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PyQt6.QtWidgets import QSizePolicy, QWidget
 
+from Tools.charts import compile_plot_expression
+
 class InlineChart(QWidget):
     """Graphique Qt avec axes numériques proportionnels et info-bulles."""
 
@@ -697,3 +699,196 @@ class InlineChart(QWidget):
         self._hover_series_index = None
         self.update()
         super().leaveEvent(event)
+
+
+class FunctionPlot(QWidget):
+    """Interactive continuous-function plot with draggable and zoomable axes."""
+
+    COLORS = (
+        "#28D9F5", "#FF9F43", "#A78BFA", "#4ADE80",
+        "#FB7185", "#FACC15", "#60A5FA", "#2DD4BF",
+    )
+
+    def __init__(self, data, parent=None):
+        super().__init__(parent)
+        self.data = data if isinstance(data, dict) else {}
+        self.functions = self.data.get("functions", [])
+        self._compiled = [
+            compile_plot_expression(item["expression"], ("x",))
+            for item in self.functions
+        ]
+        self._plot_rect = (70, 60, 800, 420)
+        self._drag_position = None
+        self.setMinimumHeight(480)
+        self.setMaximumHeight(480)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setMouseTracking(True)
+        self.setToolTip("Glissez pour déplacer la vue ; utilisez la molette pour zoomer.")
+        self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    def _range(self, key):
+        bounds = self.data.get(f"view_{key}_range", self.data.get(f"{key}_range"))
+        minimum, maximum = float(bounds[0]), float(bounds[1])
+        return minimum, maximum
+
+    @staticmethod
+    def _ticks(minimum, maximum, count):
+        low, high, _step, ticks = InlineChart.nice_scale(minimum, maximum, count)
+        return low, high, [tick for tick in ticks if minimum - 1e-10 <= tick <= maximum + 1e-10]
+
+    def paintEvent(self, event):
+        painter = QPainter()
+        if not painter.begin(self):
+            return
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.fillRect(self.rect(), QColor("#06111A"))
+            width, height = self.width(), self.height()
+            if width < 120 or height < 120:
+                return
+
+            title = str(self.data.get("title", "Fonction"))[:120]
+            functions = self.functions
+            left, right, bottom = 70, width - 24, height - 52
+            legend_columns = max(1, min(4, (right - left) // 180))
+            legend_rows = math.ceil(len(functions) / legend_columns)
+            top = 50 + legend_rows * 18
+            self._plot_rect = (left, top, right, bottom)
+            x_min, x_max = self._range("x")
+            y_min, y_max = self._range("y")
+            x_low, x_high, x_ticks = self._ticks(x_min, x_max, 8)
+            y_low, y_high, y_ticks = self._ticks(y_min, y_max, 6)
+
+            painter.setPen(QColor("#D7F8FF"))
+            painter.setFont(QFont("Segoe UI", 10, QFont.Weight.DemiBold))
+            painter.drawText(16, 25, title)
+            painter.setFont(QFont("Segoe UI", 8))
+            for index, item in enumerate(functions):
+                column = index % legend_columns
+                row = index // legend_columns
+                legend_x = left + column * ((right - left) // legend_columns)
+                legend_y = 45 + row * 18
+                color = QColor(self.COLORS[index % len(self.COLORS)])
+                painter.setPen(QPen(color, 3))
+                painter.drawLine(legend_x, legend_y - 4, legend_x + 16, legend_y - 4)
+                painter.setPen(QColor("#A6D3DC"))
+                label = f"{item['name']} = {item['expression']}"
+                painter.drawText(legend_x + 21, legend_y, label[:28])
+
+            def screen_x(value):
+                return left + (value - x_min) / (x_max - x_min) * (right - left)
+
+            def screen_y(value):
+                return bottom - (value - y_min) / (y_max - y_min) * (bottom - top)
+
+            for tick in y_ticks:
+                y = screen_y(tick)
+                painter.setPen(QPen(QColor("#153F50"), 1))
+                painter.drawLine(left, round(y), right, round(y))
+                painter.setPen(QColor("#79A8B5"))
+                painter.drawText(3, round(y) + 4, left - 12, 16, Qt.AlignmentFlag.AlignRight, f"{tick:g}")
+            for tick in x_ticks:
+                x = screen_x(tick)
+                painter.setPen(QPen(QColor("#153F50"), 1))
+                painter.drawLine(round(x), top, round(x), bottom)
+                painter.setPen(QColor("#79A8B5"))
+                painter.drawText(round(x) - 32, bottom + 7, 64, 16, Qt.AlignmentFlag.AlignHCenter, f"{tick:g}")
+
+            painter.setPen(QPen(QColor("#79A8B5"), 1.4))
+            painter.drawRect(left, top, right - left, bottom - top)
+            if x_min <= 0 <= x_max:
+                painter.setPen(QPen(QColor("#5E8995"), 1.2))
+                painter.drawLine(round(screen_x(0)), top, round(screen_x(0)), bottom)
+            if y_min <= 0 <= y_max:
+                painter.setPen(QPen(QColor("#5E8995"), 1.2))
+                painter.drawLine(left, round(screen_y(0)), right, round(screen_y(0)))
+
+            painter.save()
+            painter.setClipRect(left, top, right - left + 1, bottom - top + 1)
+            sample_count = min(1600, max(400, int(right - left) * 2))
+            for function_index, function in enumerate(self._compiled):
+                path = QPainterPath()
+                drawing = False
+                for sample_index in range(sample_count + 1):
+                    x_value = x_min + (x_max - x_min) * sample_index / sample_count
+                    try:
+                        y_value = function(x=x_value)
+                        if not y_min - (y_max - y_min) <= y_value <= y_max + (y_max - y_min):
+                            drawing = False
+                            continue
+                        point_x, point_y = screen_x(x_value), screen_y(y_value)
+                        if drawing:
+                            path.lineTo(point_x, point_y)
+                        else:
+                            path.moveTo(point_x, point_y)
+                            drawing = True
+                    except (ValueError, ArithmeticError, OverflowError):
+                        drawing = False
+                painter.setPen(QPen(QColor(self.COLORS[function_index % len(self.COLORS)]), 2.2))
+                painter.drawPath(path)
+            painter.restore()
+
+            painter.setPen(QColor("#9BC8D1"))
+            painter.drawText((left + right) // 2, height - 10, "x")
+            painter.save()
+            painter.translate(16, (top + bottom) // 2)
+            painter.rotate(-90)
+            painter.drawText(-80, 0, 160, 18, Qt.AlignmentFlag.AlignHCenter, "f(x)")
+            painter.restore()
+        except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
+            painter.fillRect(self.rect(), QColor("#06111A"))
+            painter.setPen(QColor("#FF6B68"))
+            painter.drawText(12, 28, "Données de fonction invalides")
+        finally:
+            painter.end()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_position = event.position()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._drag_position is not None:
+            left, top, right, bottom = self._plot_rect
+            previous = self._drag_position
+            current = event.position()
+            dx = current.x() - previous.x()
+            dy = current.y() - previous.y()
+            self._drag_position = current
+            x_min, x_max = self._range("x")
+            y_min, y_max = self._range("y")
+            x_shift = -dx / max(1, right - left) * (x_max - x_min)
+            y_shift = dy / max(1, bottom - top) * (y_max - y_min)
+            self.data["view_x_range"] = [x_min + x_shift, x_max + x_shift]
+            self.data["view_y_range"] = [y_min + y_shift, y_max + y_shift]
+            self.update()
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_position = None
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event):
+        factor = 0.9 if event.angleDelta().y() > 0 else 1 / 0.9
+        left, top, right, bottom = self._plot_rect
+        cursor = event.position()
+        x_min, x_max = self._range("x")
+        y_min, y_max = self._range("y")
+        x_anchor = x_min + (cursor.x() - left) / max(1, right - left) * (x_max - x_min)
+        y_anchor = y_max - (cursor.y() - top) / max(1, bottom - top) * (y_max - y_min)
+        new_x = (x_anchor + (x_min - x_anchor) * factor, x_anchor + (x_max - x_anchor) * factor)
+        new_y = (y_anchor + (y_min - y_anchor) * factor, y_anchor + (y_max - y_anchor) * factor)
+        if new_x[1] > new_x[0] and new_y[1] > new_y[0]:
+            self.data["view_x_range"] = list(new_x)
+            self.data["view_y_range"] = list(new_y)
+            self.update()
+        event.accept()

@@ -16,8 +16,8 @@ from pygments.lexers import TextLexer, get_lexer_by_name
 from pygments.styles import get_style_by_name
 from pygments.util import ClassNotFound
 
-from UI.chart_view import InlineChart
-from UI.viewer3d import Inline3DViewer
+from UI.chart_view import FunctionPlot, InlineChart
+from UI.viewer3d import FunctionSurfaceViewer, Inline3DViewer
 
 
 class CodeLineNumberArea(QWidget):
@@ -191,8 +191,9 @@ class RoundedWebView(QWebEngineView):
 
 class PreviewPanel(QFrame):
     close_requested = pyqtSignal()
+    detach_requested = pyqtSignal(str, object)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, show_detach_button=True):
         super().__init__(parent)
         self.setObjectName("previewPanel")
         self.setMinimumWidth(300)
@@ -328,6 +329,17 @@ class PreviewPanel(QFrame):
         self.save_button.hide()
         toolbar.insertWidget(3, self.save_button)
 
+        self.detach_button = QPushButton("Fenêtre séparée")
+        self.detach_button.setFixedHeight(25)
+        self.detach_button.setStyleSheet(
+            "QPushButton { padding: 3px 6px; font-size: 11px; }"
+        )
+        self.detach_button.setToolTip("Ouvrir cet aperçu dans une fenêtre séparée")
+        self.detach_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.detach_button.clicked.connect(self._detach_active_content)
+        toolbar.insertWidget(4, self.detach_button)
+        self.detach_button.setVisible(show_detach_button)
+
 
     def show_content(self, kind, data):
         self._clear_content()
@@ -355,7 +367,8 @@ class PreviewPanel(QFrame):
             self.save_button.setVisible(True)
             self.copy_button.setVisible(True)
         elif kind == "graphique":
-            content = InlineChart(data, self.content_stack)
+            chart_class = FunctionPlot if data.get("plot_type") == "function" else InlineChart
+            content = chart_class(data, self.content_stack)
             content.setMinimumHeight(0)
             content.setMaximumHeight(16777215)
             content.setSizePolicy(
@@ -365,9 +378,24 @@ class PreviewPanel(QFrame):
             self.title.setText("GRAPHIQUE")
             self.save_button.setVisible(True)
             self.copy_button.hide()
+        elif kind == "surface3d":
+            content = FunctionSurfaceViewer(
+                data, self.content_stack, show_open_button=False,
+                flexible_height=True,
+            )
+            content.setMinimumHeight(0)
+            content.setMaximumHeight(16777215)
+            content.setSizePolicy(
+                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Expanding,
+            )
+            self.title.setText("SURFACE 3D")
+            self.save_button.hide()
+            self.copy_button.hide()
         elif kind == "modèle 3D":
             content = Inline3DViewer(
-                data, self.content_stack, show_open_button=False
+                data, self.content_stack, show_open_button=False,
+                flexible_height=True,
             )
             content.setMinimumHeight(0)
             content.setMaximumHeight(16777215)
@@ -383,6 +411,10 @@ class PreviewPanel(QFrame):
 
         self.content_stack.addWidget(content)
         self.content_stack.setCurrentWidget(content)
+
+    def _detach_active_content(self):
+        if self._active_kind is not None:
+            self.detach_requested.emit(self._active_kind, self._active_data)
 
     def _toggle_html_preview(self, checked):
         if self._html_editor is None or self._html_view is None:
@@ -502,9 +534,10 @@ class PreviewPanel(QFrame):
         if target.suffix.lower() != ".png":
             target = target.with_suffix(".png")
 
-        image = QImage(1920, 1080, QImage.Format.Format_ARGB32_Premultiplied)
+        image = QImage(1600, 1200, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(QColor("#06111A"))
-        chart = InlineChart(data)
+        chart_class = FunctionPlot if data.get("plot_type") == "function" else InlineChart
+        chart = chart_class(data)
         chart.setMinimumHeight(0)
         chart.setMaximumHeight(16777215)
         chart.resize(image.size())
@@ -524,7 +557,7 @@ class PreviewPanel(QFrame):
         while self.content_stack.count():
             content = self.content_stack.widget(0)
             self.content_stack.removeWidget(content)
-            if isinstance(content, Inline3DViewer):
+            if isinstance(content, (Inline3DViewer, FunctionSurfaceViewer)):
                 content.close_renderer()
             content.deleteLater()
         self._active_kind = None

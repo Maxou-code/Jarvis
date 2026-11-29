@@ -12,9 +12,9 @@ from PyQt6.QtWidgets import (
 from UI.attachment_preview import (
     IMAGE_EXTENSIONS, create_attachment_button, open_attachment_preview,
 )
-from UI.chart_view import InlineChart
+from UI.chart_view import FunctionPlot, InlineChart
 from UI.markdown_view import MarkdownWebView, render_markdown
-from UI.viewer3d import Inline3DViewer
+from UI.viewer3d import FunctionSurfaceViewer, Inline3DViewer
 
 
 class ChatAttachmentCard(QFrame):
@@ -150,7 +150,8 @@ class ChartPreview(QFrame):
         toolbar.addWidget(save_button)
         layout.addLayout(toolbar)
 
-        self.chart = InlineChart(self.data, self)
+        chart_class = FunctionPlot if self.data.get("plot_type") == "function" else InlineChart
+        self.chart = chart_class(self.data, self)
         layout.addWidget(self.chart)
 
 
@@ -312,6 +313,16 @@ class MarkdownMessage(QFrame):
         widget = Inline3DViewer(model_data, self)
         widget.open_requested.connect(
             lambda data: self.open_content_requested.emit("modèle 3D", data)
+        )
+        self.layout.addWidget(widget)
+        self.extra_widgets.append(widget)
+        self._fit()
+        return widget
+
+    def add_surface(self, surface_data):
+        widget = FunctionSurfaceViewer(surface_data, self)
+        widget.open_requested.connect(
+            lambda data: self.open_content_requested.emit("surface3d", data)
         )
         self.layout.addWidget(widget)
         self.extra_widgets.append(widget)

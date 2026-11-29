@@ -15,6 +15,7 @@ except Exception:
             pass
 
 import base64
+import copy
 import json
 import sqlite3
 from pathlib import Path
@@ -640,7 +641,9 @@ class JarvisWindow(QMainWindow):
 
         self.preview_panel = PreviewPanel(root)
         self.preview_panel.close_requested.connect(self.close_preview)
+        self.preview_panel.detach_requested.connect(self.detach_preview)
         self.preview_panel.hide()
+        self._detached_preview_windows = []
 
         self.preview_splitter = QSplitter(Qt.Orientation.Horizontal, root)
         self.preview_splitter.setObjectName("previewSplitter")
@@ -708,6 +711,31 @@ class JarvisWindow(QMainWindow):
         self.preview_panel.clear_content()
         self.preview_panel.hide()
         QTimer.singleShot(0, self._refresh_content_widths)
+
+    def open_detached_preview(self, kind, data):
+        window = QMainWindow(None, Qt.WindowType.Window)
+        window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
+        window.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, False)
+        panel = PreviewPanel(window, show_detach_button=False)
+        panel.close_requested.connect(window.close)
+        panel.show_content(kind, copy.deepcopy(data))
+        window.setCentralWidget(panel)
+        window.setWindowTitle(f"JARVIS // {panel.title.text()}")
+        window.resize(1100, 800)
+        self._detached_preview_windows.append(window)
+        window.destroyed.connect(
+            lambda _object=None, closed_window=window:
+                self._forget_detached_preview(closed_window)
+        )
+        window.show()
+
+    def detach_preview(self, kind, data):
+        self.open_detached_preview(kind, data)
+        self.close_preview()
+
+    def _forget_detached_preview(self, window):
+        if window in self._detached_preview_windows:
+            self._detached_preview_windows.remove(window)
 
     def _refresh_conversation_list(self):
         selected_id = self.current_conversation["id"] if self.current_conversation else None
@@ -913,6 +941,11 @@ class JarvisWindow(QMainWindow):
             )
         elif role == "chart":
             self.ensure_assistant_bubble().add_chart(message["data"])
+        elif role == "surface3d":
+            try:
+                self.ensure_assistant_bubble().add_surface(message["data"])
+            except Exception as exc:
+                self.add_system_panel("Affichage 3D impossible", str(exc), expanded=True)
         elif role == "model3d":
             try:
                 self.ensure_assistant_bubble().add_3d_model(message["data"])
@@ -1382,6 +1415,7 @@ class JarvisWindow(QMainWindow):
             "thinking": "",
             "thinking_message": None,
             "cancelled": False,
+            "ollama_failed": False,
         }
         self._loading_angle = 0
         self._refresh_conversation_list()
@@ -1573,6 +1607,8 @@ class JarvisWindow(QMainWindow):
         generation = self._generation_for(conversation_id)
         if generation is None:
             return
+        if state == "Erreur système" and name == "Communication Ollama":
+            generation["ollama_failed"] = True
         if self._is_generation_visible(generation):
             self._flush_live_markdown()
         self._record_current_response(conversation_id)
@@ -1590,6 +1626,38 @@ class JarvisWindow(QMainWindow):
                 conversation["messages"].append({
                     "role": "chart",
                     "data": chart_data,
+                })
+                if visible:
+                    self.current_thinking_panel = None
+                    self.current_thinking = ""
+                    self.scroll_to_bottom()
+                self._persist_generation_conversation()
+                return
+        if name == "plot_function" and isinstance(details, dict):
+            payload = details.get("result", {})
+            chart_data = payload.get("plot") if isinstance(payload, dict) else None
+            if chart_data and state == "Résultat":
+                if visible:
+                    self.ensure_assistant_bubble().add_chart(chart_data)
+                conversation["messages"].append({
+                    "role": "chart",
+                    "data": chart_data,
+                })
+                if visible:
+                    self.current_thinking_panel = None
+                    self.current_thinking = ""
+                    self.scroll_to_bottom()
+                self._persist_generation_conversation()
+                return
+        if name == "plot_surface" and isinstance(details, dict):
+            payload = details.get("result", {})
+            surface_data = payload.get("surface") if isinstance(payload, dict) else None
+            if surface_data and state == "Résultat":
+                if visible:
+                    self.ensure_assistant_bubble().add_surface(surface_data)
+                conversation["messages"].append({
+                    "role": "surface3d",
+                    "data": surface_data,
                 })
                 if visible:
                     self.current_thinking_panel = None
@@ -1655,13 +1723,21 @@ class JarvisWindow(QMainWindow):
         self._record_current_thinking(conversation_id)
         self._reset_send_button()
         self.attach_button.setDisabled(False)
+        ollama_failed = generation["ollama_failed"]
         if generation["cancelled"]:
             self.status.setText("●  Génération arrêtée")
             self.status.setStyleSheet("color: #FFB454;")
+        elif ollama_failed:
+            self.status.setText("●  Erreur Ollama")
+            self.status.setStyleSheet("color: #FF6B68;")
         else:
             self.status.setText("●  Prêt")
             self.status.setStyleSheet("color: #70D9A6;")
-        if not generation["response_block_started"] and not generation["cancelled"]:
+        if (
+            not generation["response_block_started"]
+            and not generation["cancelled"]
+            and not ollama_failed
+        ):
             if self._is_generation_visible(generation):
                 if self.current_assistant_bubble is None:
                     self.add_message("Traitement terminé.", "assistant")

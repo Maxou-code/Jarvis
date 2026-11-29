@@ -111,7 +111,8 @@ def stream_chat(
         response = requests.post(
             URL,
             json=payload,
-            stream=True
+            stream=True,
+            timeout=REQUEST_TIMEOUT,
         )
         if on_stream_response:
             on_stream_response(response)
@@ -221,6 +222,9 @@ def stream_chat(
             print(f"[DIAGNOSTIC] done : {last_chunk.get('done')}")
             print(f"[DIAGNOSTIC] done_reason : {last_chunk.get('done_reason')}")
             print(f"[DIAGNOSTIC] eval_count : {last_chunk.get('eval_count')}")
+            raise RuntimeError(
+                "Ollama a terminé sans fournir de réponse ni demander d'outil."
+            )
 
         content = "".join(content_parts)
 
@@ -276,7 +280,12 @@ def trim_history():
     """Limite la mémoire envoyée à Ollama entre deux demandes utilisateur."""
     global messages
     if len(messages) > MAX_HISTORY_MESSAGES + 1:
-        messages = [messages[0]] + messages[-MAX_HISTORY_MESSAGES:]
+        first_kept = len(messages) - MAX_HISTORY_MESSAGES
+        while first_kept < len(messages) and messages[first_kept].get("role") != "user":
+            first_kept += 1
+        if first_kept == len(messages):
+            first_kept = len(messages) - MAX_HISTORY_MESSAGES
+        messages = [messages[0]] + messages[first_kept:]
 def ask_jarvis(
     user_input, user_images=None, callbacks=None, think_enabled=THINK_ENABLED,
     cancel_event=None, engineering_mode=False,
@@ -323,7 +332,7 @@ def ask_jarvis(
             error_type = type(error).__name__
             error_message = str(error)
             if callbacks.get("on_tool"):
-                callbacks["on_tool"]("Erreur système", "Communication Ollama", {
+                callbacks["on_tool"]("Nouvelle tentative", "Communication Ollama", {
                     "type": error_type,
                     "message": error_message[:MAX_ERROR_DETAILS],
                     "tentative": recovery_attempts,
@@ -338,21 +347,14 @@ def ask_jarvis(
             if recovery_attempts >= MAX_RECOVERY_ATTEMPTS:
                 print("[ÉCHEC] Impossible de récupérer la réponse du modèle.")
                 print(f"[DÉTAIL] {error_type}: {error_message}")
+                if callbacks.get("on_tool"):
+                    callbacks["on_tool"]("Erreur système", "Communication Ollama", {
+                        "type": error_type,
+                        "message": error_message[:MAX_ERROR_DETAILS],
+                        "tentatives": recovery_attempts,
+                        "maximum": MAX_RECOVERY_ATTEMPTS,
+                    })
                 break
-
-            # On transmet l'erreur au modèle comme contexte utilisateur.
-            messages.append({
-                "role": "user",
-                "content": (
-                    "La génération précédente a échoué.\n"
-                    f"Type : {error_type}\n"
-                    f"Erreur : {error_message[:MAX_ERROR_DETAILS]}\n\n"
-                    "Analyse cette erreur. Essaie de produire une réponse "
-                    "valide. Si le format de ta réponse précédente était "
-                    "incorrect, corrige-le. Ne prétends pas que l'action "
-                    "a été effectuée."
-                )
-            })
 
             continue
 
@@ -460,20 +462,29 @@ def ask_jarvis(
                     f"{type(error).__name__}: {error}"
                 )
 
+    if recovery_attempts:
+        trim_history()
+        return
+
     limit_details = (
         f"JARVIS a atteint la limite de {MAX_TOOL_ROUNDS} cycles d'outils "
         f"ou de {MAX_RECOVERY_ATTEMPTS} tentatives de récupération."
     )
     print("\n[LIMITE] " + limit_details)
+    failure_message = (
+        "Je n'ai pas pu terminer cette tâche : "
+        f"{limit_details} Relance la demande pour continuer."
+    )
     if callbacks.get("on_tool"):
         callbacks["on_tool"]("Limite système", "Exécution", limit_details)
+    if callbacks.get("on_response_start"):
+        callbacks["on_response_start"]()
+    if callbacks.get("on_token"):
+        callbacks["on_token"](failure_message)
 
     messages.append({
         "role": "assistant",
-        "content": (
-            "Je n'ai pas pu terminer cette tâche. "
-            "Une erreur technique ou une limite d'exécution m'a bloqué."
-        )
+        "content": failure_message
     })
 
     trim_history()

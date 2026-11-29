@@ -104,7 +104,8 @@ class ConversationStore:
             dict(message)
             for message in conversation["messages"]
             if message.get("role") in {
-                "user", "assistant", "thinking", "system", "chart", "model3d"
+                "user", "assistant", "thinking", "system", "chart", "surface3d",
+                "model3d"
             }
         ]
         first_user_message = next(

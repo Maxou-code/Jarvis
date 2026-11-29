@@ -1,3 +1,4 @@
+import math
 from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
@@ -6,6 +7,8 @@ from PyQt6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageB
                              QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from Core.paths import safe_path
+from Tools.charts import compile_plot_expression
+from config import SURFACE_RESOLUTION_DEFAULT
 
 class OffscreenSTLView(QLabel):
     """Rendu VTK hors écran, dimensionné selon l'espace Qt disponible."""
@@ -46,7 +49,7 @@ class OffscreenSTLView(QLabel):
         self.setMinimumSize(0, 0)
         self.setSizePolicy(
             QSizePolicy.Policy.Expanding,
-            QSizePolicy.Policy.Expanding
+            QSizePolicy.Policy.Ignored
         )
 
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -256,7 +259,10 @@ class Inline3DViewer(QFrame):
 
     open_requested = pyqtSignal(object)
 
-    def __init__(self, model_data, parent=None, show_open_button=True):
+    def __init__(
+        self, model_data, parent=None, show_open_button=True,
+        flexible_height=False,
+    ):
         super().__init__(parent)
 
         self.model_data = dict(model_data or {})
@@ -270,8 +276,12 @@ class Inline3DViewer(QFrame):
             )
 
         self.setObjectName("inline3DViewer")
-        self.setMinimumHeight(600)
-        self.setMaximumHeight(600)
+        if flexible_height:
+            self.setMinimumHeight(0)
+            self.setMaximumHeight(16777215)
+        else:
+            self.setMinimumHeight(600)
+            self.setMaximumHeight(600)
 
         self.setStyleSheet("""
             QFrame#inline3DViewer {
@@ -445,6 +455,7 @@ class Inline3DViewer(QFrame):
                 self.view.close_renderer()
                 self.view = None
 
+
             fallback = QLabel(
                 "Visualiseur 3D indisponible.\n\n"
                 f"Détail : {exc}"
@@ -537,3 +548,392 @@ class Inline3DViewer(QFrame):
         if self.view is not None:
             self.view.close_renderer()
             self.view = None
+
+
+class FunctionSurfaceViewer(QFrame):
+    """Interactive PyVista renderer for a sampled z=f(x,y) surface."""
+
+    open_requested = pyqtSignal(object)
+    SURFACE_COLORS = tuple(
+        "#{:02X}{:02X}{:02X}".format(
+            round(0x08 + (0x27 - 0x08) * index / 255),
+            round(0x7C + (0x86 - 0x7C) * index / 255),
+            round(0x9A + (0x5F - 0x9A) * index / 255),
+        )
+        for index in range(256)
+    )
+
+    def __init__(
+        self, surface_data, parent=None, show_open_button=True,
+        flexible_height=False,
+    ):
+        super().__init__(parent)
+        self.surface_data = dict(surface_data or {})
+        self._closed = False
+        self._last_position = None
+        self._plotter = None
+        self._image_view = None
+        self._bounds = None
+        self._grid_actor = None
+        self._axes_widget = None
+        self.setMinimumSize(0, 0 if flexible_height else 400)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setStyleSheet("""
+            QFrame { background:#050B12; border:1px solid #174052; border-radius:8px; }
+            QLabel { color:#B9DCE5; background:transparent; border:none; }
+            QPushButton {
+                background:#102B38; color:#C8F5FF; border:1px solid #216078;
+                border-radius:4px; padding:6px 12px; font-weight:600;
+            }
+            QPushButton:hover { background:#17485B; }
+            QPushButton#rotationButton:checked,
+            QPushButton#edgeButton:checked {
+                background:#00AFCF;
+                border-color:#7CEEFF;
+                color:#102B38;
+            }
+            QPushButton#stlButton {
+                background:#123D32;
+                border-color:#27865F;
+                color:#A5F0C7;
+            }
+            QPushButton#stlButton:hover { background:#195641; }
+        """)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(10, 9, 10, 9)
+        root.setSpacing(7)
+        toolbar = QHBoxLayout()
+        title = QLabel(str(self.surface_data.get("title", "Surface 3D"))[:120])
+        title.setStyleSheet("font-size:13px;font-weight:700;color:#D9F8FF;")
+        toolbar.addWidget(title, 1)
+        if show_open_button:
+            open_button = QPushButton()
+            open_button.setIcon(QIcon("Icons/arrow-up-right-from-square-solid-full.svg"))
+            open_button.setToolTip("Ouvrir en grand")
+            open_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            open_button.clicked.connect(lambda: self.open_requested.emit(self.surface_data))
+            toolbar.addWidget(open_button)
+        reset_button = QPushButton()
+        reset_button.setIcon(QIcon("Icons/expand-solid-full.svg"))
+        reset_button.setToolTip("Réinitialiser la vue")
+        reset_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        reset_button.clicked.connect(self.reset_view)
+        toolbar.addWidget(reset_button)
+
+        self.rotation_button = QPushButton()
+        self.rotation_button.setIcon(QIcon("Icons/arrows-spin-solid-full.svg"))
+        self.rotation_button.setObjectName("rotationButton")
+        self.rotation_button.setCheckable(True)
+        self.rotation_button.setToolTip("Activer la rotation automatique")
+        self.rotation_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.rotation_button.toggled.connect(self.set_auto_rotation)
+        toolbar.addWidget(self.rotation_button)
+
+        self.axes_button = QPushButton()
+        self.axes_button.setIcon(QIcon("Icons/eye-solid-full.svg"))
+        self.axes_button.setObjectName("edgeButton")
+        self.axes_button.setCheckable(True)
+        self.axes_button.setChecked(True)
+        self.axes_button.setToolTip("Masquer les axes et la grille")
+        self.axes_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.axes_button.toggled.connect(self.set_axes_visible)
+        toolbar.addWidget(self.axes_button)
+
+        save_button = QPushButton()
+        save_button.setIcon(QIcon("Icons/download-solid-full.svg"))
+        save_button.setToolTip("Enregistrer en PNG")
+        save_button.setObjectName("stlButton")
+        save_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        save_button.clicked.connect(self.save_png)
+        toolbar.addWidget(save_button)
+        root.addLayout(toolbar)
+
+        self._image_view = _SurfaceImageView(self, self)
+        self._image_view.setText("Initialisation de la surface 3D…")
+        self._image_view.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._image_view.setMinimumSize(0, 0)
+        self._image_view.setSizePolicy(
+            QSizePolicy.Policy.Expanding,
+            QSizePolicy.Policy.Ignored,
+        )
+        self._image_view.setStyleSheet("background:#050B12;border:none;")
+        self._image_view.setMouseTracking(True)
+        self._image_view.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        root.addWidget(self._image_view, 1)
+
+        self._resize_timer = QTimer(self)
+        self._resize_timer.setSingleShot(True)
+        self._resize_timer.setInterval(60)
+        self._resize_timer.timeout.connect(self._resize_render_target)
+        self._rotation_timer = QTimer(self)
+        self._rotation_timer.setInterval(50)
+        self._rotation_timer.timeout.connect(self._rotate_surface)
+
+        try:
+            self._create_surface()
+            QTimer.singleShot(0, self._resize_render_target)
+        except ImportError as error:
+            self._image_view.setText(
+                "Visualisation 3D indisponible : PyVista est nécessaire.\n"
+                "Installez la dépendance indiquée dans requirements.txt.\n\n"
+                f"Détail : {error}"
+            )
+        except Exception as error:
+            self.close_renderer()
+            self._image_view.setText(f"Surface 3D invalide : {error}")
+
+    def _create_surface(self):
+        import numpy as np
+        import pyvista as pv
+
+        x_bounds = self.surface_data["x_range"]
+        y_bounds = self.surface_data["y_range"]
+        z_bounds = self.surface_data["z_range"]
+        sample_count = self.surface_data.get(
+            "resolution", SURFACE_RESOLUTION_DEFAULT
+        )
+        if (
+            isinstance(sample_count, bool)
+            or not isinstance(sample_count, int)
+            or not 51 <= sample_count <= 301
+        ):
+            raise ValueError("La résolution de la surface doit être comprise entre 51 et 301.")
+        xs = [
+            float(x_bounds[0]) + (float(x_bounds[1]) - float(x_bounds[0])) * index / (sample_count - 1)
+            for index in range(sample_count)
+        ]
+        ys = [
+            float(y_bounds[0]) + (float(y_bounds[1]) - float(y_bounds[0])) * index / (sample_count - 1)
+            for index in range(sample_count)
+        ]
+        function = compile_plot_expression(self.surface_data["expression"], ("x", "y"))
+
+        points = []
+        z_scalars = []
+        for y_value in ys:
+            for x_value in xs:
+                try:
+                    z_value = function(x=x_value, y=y_value)
+                except ValueError:
+                    z_value = None
+                points.append((x_value, y_value, z_value if z_value is not None else 0.0))
+                z_scalars.append(z_value if z_value is not None else np.nan)
+
+        faces = []
+        for j in range(len(ys) - 1):
+            for i in range(len(xs) - 1):
+                quad = (j * len(xs) + i, j * len(xs) + i + 1,
+                        (j + 1) * len(xs) + i + 1, (j + 1) * len(xs) + i)
+                if all(math.isfinite(z_scalars[index]) for index in quad):
+                    faces.extend((4, *quad))
+        if not faces:
+            raise ValueError("La fonction ne produit aucune cellule de surface définie.")
+
+        mesh = pv.PolyData(np.asarray(points), np.asarray(faces, dtype=np.int64))
+        mesh.point_data["z"] = np.asarray(z_scalars)
+        bounds = (
+            float(x_bounds[0]), float(x_bounds[1]),
+            float(y_bounds[0]), float(y_bounds[1]),
+            float(z_bounds[0]), float(z_bounds[1]),
+        )
+        self._bounds = bounds
+        mesh = mesh.clip_box(bounds=bounds, invert=False)
+        if mesh.n_cells == 0:
+            raise ValueError("Aucune portion de la surface n'est comprise dans les plages d'axes.")
+
+        self._plotter = pv.Plotter(off_screen=True, window_size=(900, 600))
+        self._plotter.set_background("#050B12")
+        self._plotter.add_mesh(
+            mesh, scalars="z", cmap=list(self.SURFACE_COLORS), show_scalar_bar=False,
+            smooth_shading=True, clim=bounds[4:6], n_colors=256,
+            ambient=0.35, diffuse=0.65,
+        )
+        self._grid_actor = self._plotter.show_grid(
+            bounds=bounds, xtitle="X", ytitle="Y", ztitle="Z",
+            color="#52717A", font_size=9,
+        )
+        self._axes_widget = self._plotter.add_axes(line_width=1, color="#9BC8D1")
+        if bounds[0] <= 0 <= bounds[1] and bounds[2] <= 0 <= bounds[3]:
+            self._plotter.add_mesh(
+                pv.Line((bounds[0], 0, 0), (bounds[1], 0, 0)),
+                color="#426674", line_width=1, opacity=0.65,
+            )
+            self._plotter.add_mesh(
+                pv.Line((0, bounds[2], 0), (0, bounds[3], 0)),
+                color="#426674", line_width=1, opacity=0.65,
+            )
+        if bounds[4] <= 0 <= bounds[5]:
+            self._plotter.add_mesh(
+                pv.Line((0, 0, bounds[4]), (0, 0, bounds[5])),
+                color="#426674", line_width=1, opacity=0.65,
+            )
+        self._plotter.view_isometric()
+        self._plotter.reset_camera(bounds=self._bounds)
+
+    def _resize_render_target(self):
+        if self._closed or self._plotter is None or self._image_view is None:
+            return
+        width, height = self._image_view.width(), self._image_view.height()
+        if width <= 1 or height <= 1:
+            return
+        try:
+            if tuple(self._plotter.window_size) != (width, height):
+                self._plotter.window_size = (width, height)
+                self._plotter.render()
+            self.refresh()
+        except Exception as error:
+            self._image_view.setText(f"Redimensionnement 3D impossible : {error}")
+
+    def refresh(self):
+        if self._closed or self._plotter is None or self._image_view is None:
+            return
+        try:
+            image = self._plotter.screenshot(return_img=True)
+            height, width, _channels = image.shape
+            qimage = QImage(
+                image.data, width, height, image.strides[0],
+                QImage.Format.Format_RGB888,
+            ).copy()
+            self._image_view.setPixmap(QPixmap.fromImage(qimage).scaled(
+                self._image_view.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            ))
+        except Exception as error:
+            self._image_view.setText(f"Rendu 3D impossible : {error}")
+
+    def reset_view(self):
+        if self._plotter is None or self._closed:
+            return
+        self._plotter.view_isometric()
+        self._plotter.reset_camera(bounds=self._bounds)
+        self.refresh()
+
+    def set_auto_rotation(self, enabled):
+        self.rotation_button.setToolTip(
+            "Désactiver la rotation automatique"
+            if enabled else "Activer la rotation automatique"
+        )
+        if enabled:
+            self._rotation_timer.start()
+        else:
+            self._rotation_timer.stop()
+
+    def _rotate_surface(self):
+        if self._plotter is None or self._closed:
+            self._rotation_timer.stop()
+            return
+        self._plotter.camera.Azimuth(0.5)
+        self._plotter.render()
+        self.refresh()
+
+    def set_axes_visible(self, visible):
+        self.axes_button.setToolTip(
+            "Masquer les axes et la grille"
+            if visible else "Afficher les axes et la grille"
+        )
+        for actor in (self._grid_actor, self._axes_widget):
+            if actor is not None:
+                if hasattr(actor, "SetEnabled"):
+                    actor.SetEnabled(bool(visible))
+                else:
+                    actor.SetVisibility(bool(visible))
+        if self._plotter is not None and not self._closed:
+            self._plotter.render()
+            self.refresh()
+
+    def save_png(self):
+        if self._plotter is None or self._closed:
+            QMessageBox.warning(self, "Enregistrement impossible", "La surface 3D n'est pas disponible.")
+            return
+        title = "".join(
+            "_" if character in '<>:"/\\|?*' else character
+            for character in str(self.surface_data.get("title", "surface_3d"))
+        ).strip(" .")
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Enregistrer la surface 3D", f"{title or 'surface_3d'}.png",
+            "Image PNG (*.png)",
+        )
+        if not destination:
+            return
+        target = Path(destination)
+        if target.suffix.lower() != ".png":
+            target = target.with_suffix(".png")
+        try:
+            self._plotter.screenshot(str(target), window_size=(1200, 900))
+        except Exception as error:
+            QMessageBox.warning(self, "Enregistrement impossible", str(error))
+
+    def _mouse_press(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._last_position = event.position()
+            self._image_view.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def _mouse_move(self, event):
+        if self._last_position is None or self._plotter is None or self._closed:
+            return
+        delta = event.position() - self._last_position
+        self._last_position = event.position()
+        camera = self._plotter.camera
+        camera.Azimuth(-delta.x() * 0.5)
+        camera.Elevation(delta.y() * 0.5)
+        camera.OrthogonalizeViewUp()
+        self._plotter.render()
+        self.refresh()
+
+    def _mouse_release(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._last_position = None
+            self._image_view.setCursor(Qt.CursorShape.ArrowCursor)
+
+    def _wheel(self, event):
+        if self._plotter is None or self._closed:
+            return
+        delta = event.angleDelta().y()
+        if delta:
+            self._plotter.camera.Zoom(1.1 if delta > 0 else 1 / 1.1)
+            self._plotter.render()
+            self.refresh()
+        event.accept()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._image_view is not None and hasattr(self, "_resize_timer"):
+            self._resize_timer.start()
+
+    def close_renderer(self):
+        if self._closed:
+            return
+        self._closed = True
+        if hasattr(self, "_resize_timer"):
+            self._resize_timer.stop()
+        if hasattr(self, "_rotation_timer"):
+            self._rotation_timer.stop()
+        if self._plotter is not None:
+            try:
+                self._plotter.close()
+            except Exception:
+                pass
+            self._plotter = None
+
+    def closeEvent(self, event):
+        self.close_renderer()
+        super().closeEvent(event)
+
+
+class _SurfaceImageView(QLabel):
+    def __init__(self, viewer, parent=None):
+        super().__init__(parent)
+        self.viewer = viewer
+
+    def mousePressEvent(self, event):
+        self.viewer._mouse_press(event)
+
+    def mouseMoveEvent(self, event):
+        self.viewer._mouse_move(event)
+
+    def mouseReleaseEvent(self, event):
+        self.viewer._mouse_release(event)
+
+    def wheelEvent(self, event):
+        self.viewer._wheel(event)

@@ -1,3 +1,6 @@
+from config import SURFACE_RESOLUTION_DEFAULT
+
+
 def make_tool(name, description, properties, required=None):
     return {
         "type": "function",
@@ -165,6 +168,92 @@ tools = [
             "y_label": string_prop("Axe Y."),
         },
         ["title", "x_values"],
+    ),
+    make_tool(
+        "plot_function",
+        "Trace de 1 à 8 fonctions continues y=f(x) dans un graphique interactif. "
+        "Choisis les plages visibles x_range et y_range. L'utilisateur peut déplacer "
+        "la vue par glisser-déposer et enregistrer une image PNG 4:3 de la vue courante. "
+        "Les expressions acceptent x, pi, e, +, -, *, /, ^ ou ** et les fonctions "
+        "sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, exp, log, log10, sqrt, abs, floor, ceil.",
+        {
+            "title": string_prop("Titre du graphique."),
+            "functions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "description": "Une à huit fonctions y=f(x), chacune avec un nom et une expression.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": string_prop("Nom affiché dans la légende."),
+                        "expression": string_prop("Expression mathématique en x, par exemple sin(x) ou x^2."),
+                    },
+                    "required": ["name", "expression"],
+                    "additionalProperties": False,
+                },
+            },
+            "x_range": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[minimum, maximum] de l'axe x.",
+            },
+            "y_range": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[minimum, maximum] de l'axe y.",
+            },
+        },
+        ["title", "functions", "x_range", "y_range"],
+    ),
+    make_tool(
+        "plot_surface",
+        "Trace une surface interactive z=f(x,y) en 3D. Une seule fonction par appel. "
+        "Choisis les plages x_range, y_range et z_range ; l'utilisateur peut tourner "
+        "la vue avec la souris et zoomer avec la molette. Les axes et graduations XYZ "
+        f"restent affichés. La résolution par défaut est {SURFACE_RESOLUTION_DEFAULT}×"
+        f"{SURFACE_RESOLUTION_DEFAULT} points ; augmente-la "
+        "jusqu'à 301 pour une surface plus lisse, au prix d'un rendu plus lent. "
+        "Nécessite PyVista.",
+        {
+            "title": string_prop("Titre de la surface."),
+            "expression": string_prop("Expression mathématique z=f(x,y), par exemple sin(sqrt(x^2+y^2))."),
+            "resolution": {
+                "type": "integer",
+                "minimum": 51,
+                "maximum": 301,
+                "description": (
+                    f"Points par axe (défaut {SURFACE_RESOLUTION_DEFAULT} ; "
+                    "251 ou 301 pour plus de détail)."
+                ),
+            },
+            "x_range": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[minimum, maximum] de l'axe x.",
+            },
+            "y_range": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[minimum, maximum] de l'axe y.",
+            },
+            "z_range": {
+                "type": "array",
+                "items": {"type": "number"},
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "[minimum, maximum] de l'axe z.",
+            },
+        },
+        ["title", "expression", "x_range", "y_range", "z_range"],
     ),
     make_tool(
         "create_3d_model",

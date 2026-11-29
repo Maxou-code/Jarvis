@@ -30,7 +30,7 @@
 - **Conversation avec Ollama** : réponses en streaming, réflexion facultative selon le modèle, appels d'outils et reprise des conversations précédentes.
 - **Interface de bureau** : historique, rendu Markdown et tableaux, blocs de code colorés, panneau d'aperçu et pièces jointes.
 - **Mode ingénieur** : instructions techniques à la demande, résolution de systèmes linéaires, simulation RK4 d'équations différentielles et rapports techniques Markdown.
-- **Calcul et visualisation** : calculatrice sécurisée, graphiques en ligne ou en barres, séries multiples et visualiseur 3D STL interactif.
+- **Calcul et visualisation** : calculatrice sécurisée, graphiques en ligne ou en barres, jusqu'à huit fonctions tracées et surfaces 3D interactives.
 - **Outils Python et CAO** : exécution d'un script contrôlée par le runner existant et génération de modèles paramétriques avec CadQuery.
 - **Fichiers et mémoire** : espace de travail local, dossiers supplémentaires explicitement autorisés et base de connaissances persistante.
 - **Recherche Web** : résultats DuckDuckGo ; Bing ou Google peuvent être ajoutés avec leurs clés API.
@@ -85,7 +85,7 @@ Le mode ingénieur peut également s'appuyer sur `calculate`, `run_python`, `plo
 - Un modèle Ollama compatible avec le format de conversation et les appels d'outils utilisés par l'application.
 - Une connexion Internet seulement pour la recherche Web et les téléchargements.
 
-CadQuery, PyVista et les lecteurs PDF, Word et Excel sont optionnels. Les outils qui les utilisent ne fonctionneront pas si leur dépendance correspondante est absente.
+PyVista et NumPy sont installés avec les dépendances principales : ils permettent l'affichage des surfaces 3D et des modèles STL. CadQuery et les lecteurs PDF, Word et Excel restent optionnels.
 
 ## Installation
 
@@ -105,12 +105,11 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-Les dépendances déclarées sont dans [`requirements.txt`](requirements.txt). Les fonctions facultatives comprennent notamment :
+Les dépendances principales, dont PyVista et NumPy nécessaires aux visualisations 3D, sont déclarées dans [`requirements.txt`](requirements.txt). Les fonctions facultatives comprennent notamment :
 
 | Paquets | Usage |
 |---|---|
-| `cadquery` | Construction et export STL des modèles paramétriques |
-| `pyvista` | Visualisation 3D interactive |
+| `cadquery` | Construction et export STL des modèles paramétriques (optionnel) |
 | `pypdf` | Extraction du texte des PDF |
 | `python-docx` | Extraction du texte des documents DOCX |
 | `openpyxl` | Extraction des feuilles des classeurs XLSX |
@@ -199,12 +198,12 @@ Les outils sont proposés au modèle par appel de fonction. Le modèle décide l
 | Dossiers autorisés | `list_managed_files`, `read_managed_file`, `write_managed_file` |
 | Sauvegardes | `backup_config`, `restore_config` |
 | Mémoire | `knowledge_save`, `knowledge_search`, `knowledge_list` |
-| Graphiques et CAO | `plot_chart`, `create_3d_model`, `read_cadquery_guide` |
+| Graphiques et CAO | `plot_chart`, `plot_function`, `plot_surface`, `create_3d_model`, `read_cadquery_guide` |
 | Bureau Windows | `capture_screen`, `get_open_windows`, `open_app` |
 | Souris | `move_mouse`, `click_mouse`, `mouse_down`, `mouse_up`, `drag_mouse`, `scroll_mouse`, `release_all_mouse_buttons` |
 | Clavier et notifications | `type_text`, `press_key`, `hotkey`, `notify_user` |
 
-Les graphiques natifs prennent en charge les lignes et les barres, avec plusieurs séries. La modélisation CAO produit des STL dans le workspace ; l'export et la visualisation dépendent des bibliothèques optionnelles. Voir le guide [`Docs/cadquery.md`](Docs/cadquery.md).
+Les graphiques natifs prennent en charge les lignes et les barres. `plot_function` trace jusqu'à huit fonctions continues, avec déplacement de la vue à la souris et export PNG 4:3 du cadrage choisi. `plot_surface` échantillonne localement une fonction `z=f(x,y)` et fournit une vue 3D interactive avec axes gradués ; seules la fonction et les plages sont transmises à Ollama pour limiter la taille de la réponse. Les surfaces 3D et les fonctions sont enregistrées dans les conversations. PyVista et NumPy sont installés automatiquement par `requirements.txt`. Ces outils acceptent uniquement des expressions mathématiques limitées, sans exécuter de code Python. La modélisation CAO produit des STL dans le workspace avec CadQuery (optionnel) ; PyVista assure leur visualisation interactive et l'export PNG 4:3.
 
 ## Données et confidentialité
 
@@ -285,7 +284,7 @@ Activez l'environnement virtuel du projet, puis réinstallez les dépendances :
 python -m pip install -r requirements.txt
 ```
 
-CadQuery, PyVista et les lecteurs de documents sont optionnels ; installez seulement le paquet nécessaire si son outil est requis.
+PyVista et NumPy sont installés par `requirements.txt`. CadQuery et les lecteurs de documents sont optionnels ; installez seulement le paquet nécessaire si son outil est requis (par exemple `python -m pip install cadquery`).
 
 ### La recherche Web échoue
 
@@ -297,7 +296,7 @@ Installez la dépendance de lecture correspondant au format (`pypdf`, `python-do
 
 ### Le modèle 3D ou son aperçu ne s'affiche pas
 
-Vérifiez que `cadquery` est installé pour générer le STL et `pyvista` pour l'affichage interactif. Les erreurs et fichiers produits sont dans le workspace, sous `models/`.
+Vérifiez que l'installation de `requirements.txt` s'est terminée correctement pour disposer de PyVista et NumPy. CadQuery est nécessaire uniquement pour générer les modèles STL ; PyVista sert à afficher les surfaces de fonction et les modèles générés. Les fichiers STL sont dans le workspace, sous `models/`.
 
 ### JARVIS ne détecte pas une fenêtre
 
