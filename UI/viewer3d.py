@@ -10,6 +10,59 @@ from Core.paths import safe_path
 from Tools.charts import compile_plot_expression
 from config import SURFACE_RESOLUTION_DEFAULT
 
+
+def _pan_camera(camera, delta_x, delta_y, viewport_height):
+    if viewport_height <= 0:
+        return
+
+    position = camera.GetPosition()
+    focal_point = camera.GetFocalPoint()
+    view_up = camera.GetViewUp()
+    direction = tuple(
+        focal_point[index] - position[index]
+        for index in range(3)
+    )
+    distance = math.sqrt(sum(component * component for component in direction))
+    if distance == 0:
+        return
+    direction = tuple(component / distance for component in direction)
+
+    right = (
+        direction[1] * view_up[2] - direction[2] * view_up[1],
+        direction[2] * view_up[0] - direction[0] * view_up[2],
+        direction[0] * view_up[1] - direction[1] * view_up[0],
+    )
+    right_length = math.sqrt(sum(component * component for component in right))
+    if right_length == 0:
+        return
+    right = tuple(component / right_length for component in right)
+
+    if camera.GetParallelProjection():
+        world_units_per_pixel = (
+            2 * camera.GetParallelScale() / viewport_height
+        )
+    else:
+        world_units_per_pixel = (
+            2 * distance
+            * math.tan(math.radians(camera.GetViewAngle()) / 2)
+            / viewport_height
+        )
+
+    offset = tuple(
+        -delta_x * world_units_per_pixel * right[index]
+        + delta_y * world_units_per_pixel * view_up[index]
+        for index in range(3)
+    )
+    camera.SetPosition(*(
+        position[index] + offset[index]
+        for index in range(3)
+    ))
+    camera.SetFocalPoint(*(
+        focal_point[index] + offset[index]
+        for index in range(3)
+    ))
+
+
 class OffscreenSTLView(QLabel):
     """Rendu VTK hors écran, dimensionné selon l'espace Qt disponible."""
 
@@ -20,6 +73,7 @@ class OffscreenSTLView(QLabel):
 
         self._closed = False
         self._last = None
+        self._drag_button = None
         self._render_size = None
 
         self.pl = pv.Plotter(
@@ -173,33 +227,43 @@ class OffscreenSTLView(QLabel):
     # --------------------------------------------------
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() in (
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.RightButton,
+        ):
             self._last = event.position()
+            self._drag_button = event.button()
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
-
+            event.accept()
+            return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
-        if self._last is None or self._closed:
+        if self._last is None or self._closed or self._drag_button is None:
             return
 
         delta = event.position() - self._last
         self._last = event.position()
 
-        camera = self.pl.camera
-
-        camera.Azimuth(-delta.x() * 0.5)
-        camera.Elevation(delta.y() * 0.5)
-        camera.OrthogonalizeViewUp()
+        if self._drag_button == Qt.MouseButton.RightButton:
+            _pan_camera(self.pl.camera, delta.x(), delta.y(), self.height())
+        else:
+            camera = self.pl.camera
+            camera.Azimuth(-delta.x() * 0.5)
+            camera.Elevation(delta.y() * 0.5)
+            camera.OrthogonalizeViewUp()
 
         self.pl.render()
         self.refresh()
+        event.accept()
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == self._drag_button:
             self._last = None
+            self._drag_button = None
             self.setCursor(Qt.CursorShape.ArrowCursor)
-
+            event.accept()
+            return
         super().mouseReleaseEvent(event)
 
     # --------------------------------------------------
@@ -571,6 +635,7 @@ class FunctionSurfaceViewer(QFrame):
         self.surface_data = dict(surface_data or {})
         self._closed = False
         self._last_position = None
+        self._drag_button = None
         self._plotter = None
         self._image_view = None
         self._bounds = None
@@ -865,26 +930,47 @@ class FunctionSurfaceViewer(QFrame):
             QMessageBox.warning(self, "Enregistrement impossible", str(error))
 
     def _mouse_press(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() in (
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.RightButton,
+        ):
             self._last_position = event.position()
+            self._drag_button = event.button()
             self._image_view.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
 
     def _mouse_move(self, event):
-        if self._last_position is None or self._plotter is None or self._closed:
+        if (
+            self._last_position is None
+            or self._drag_button is None
+            or self._plotter is None
+            or self._closed
+        ):
             return
         delta = event.position() - self._last_position
         self._last_position = event.position()
-        camera = self._plotter.camera
-        camera.Azimuth(-delta.x() * 0.5)
-        camera.Elevation(delta.y() * 0.5)
-        camera.OrthogonalizeViewUp()
+        if self._drag_button == Qt.MouseButton.RightButton:
+            _pan_camera(
+                self._plotter.camera,
+                delta.x(),
+                delta.y(),
+                self._image_view.height(),
+            )
+        else:
+            camera = self._plotter.camera
+            camera.Azimuth(-delta.x() * 0.5)
+            camera.Elevation(delta.y() * 0.5)
+            camera.OrthogonalizeViewUp()
         self._plotter.render()
         self.refresh()
+        event.accept()
 
     def _mouse_release(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == self._drag_button:
             self._last_position = None
+            self._drag_button = None
             self._image_view.setCursor(Qt.CursorShape.ArrowCursor)
+            event.accept()
 
     def _wheel(self, event):
         if self._plotter is None or self._closed:

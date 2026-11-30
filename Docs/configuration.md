@@ -11,6 +11,7 @@ Les principaux réglages sont définis dans `config.py`.
 | `WORKSPACE` | `%USERPROFILE%\Jarvis_Workspace` | Racine des sorties locales |
 | `ENGINEERING_MODE_DEFAULT` | `True` | État initial du bouton ingénieur |
 | `THINK_ENABLED` | `True` | État initial de la réflexion |
+| `MODEL_OUTPUT_TO_CONSOLE` | `False` | Affiche le texte généré par le modèle dans la console |
 | `MAX_HISTORY_MESSAGES` | `36` | Messages conservés dans le contexte |
 | `MAX_TOOL_ROUNDS` | `50` | Cycles maximums outil/modèle |
 | `MAX_PYTHON_SECONDS` | `30` | Durée maximale d'un script Python |

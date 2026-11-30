@@ -5,7 +5,8 @@ import traceback
 import requests
 
 from config import (MAX_ERROR_DETAILS, MAX_HISTORY_MESSAGES, MAX_RECOVERY_ATTEMPTS,
-                    MAX_TOOL_ROUNDS, MODEL, REQUEST_TIMEOUT, THINK_ENABLED, URL)
+                    MAX_TOOL_ROUNDS, MODEL, MODEL_OUTPUT_TO_CONSOLE,
+                    REQUEST_TIMEOUT, THINK_ENABLED, URL)
 from prompts import ENGINEERING_MODE_PROMPT, SYSTEM_PROMPT
 from Core.dispatcher import execute_tool, normalize_tool_arguments
 from Tools.schemas import tools
@@ -191,11 +192,13 @@ def stream_chat(
                 on_token(token)
 
             if token:
-                if not header_printed:
-                    print("\nJARVIS > ", end="", flush=True)
-                    header_printed = True
+                if MODEL_OUTPUT_TO_CONSOLE:
+                    if not header_printed:
+                        print("\nJARVIS > ", end="", flush=True)
+                        header_printed = True
 
-                print(token, end="", flush=True)
+                    print(token, end="", flush=True)
+
                 content_parts.append(token)
 
             # ==================================================
