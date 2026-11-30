@@ -737,15 +737,9 @@ class FunctionSurfaceViewer(QFrame):
         try:
             self._create_surface()
             QTimer.singleShot(0, self._resize_render_target)
-        except ImportError as error:
-            self._image_view.setText(
-                "Visualisation 3D indisponible : PyVista est nécessaire.\n"
-                "Installez la dépendance indiquée dans requirements.txt.\n\n"
-                f"Détail : {error}"
-            )
         except Exception as error:
             self.close_renderer()
-            self._image_view.setText(f"Surface 3D invalide : {error}")
+            self._image_view.setText(f"Erreur d'affichage de la surface 3D : {error}")
 
     def _create_surface(self):
         import numpy as np

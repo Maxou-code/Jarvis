@@ -34,50 +34,6 @@ from PyQt6.QtWidgets import (
     QGraphicsDropShadowEffect, QSplitter
 )
 
-# Rendu Markdown fidèle (CommonMark, retours à la ligne, tableaux, code).
-# Installation : pip install markdown-it-py
-try:
-    from markdown_it import MarkdownIt
-    from pygments import highlight as pygments_highlight
-    from pygments.lexers import get_lexer_by_name
-    from pygments.formatters import HtmlFormatter
-
-    # Configuration du thème syntaxique
-    _PYGMENTS_FORMATTER = HtmlFormatter(
-        style="dracula",
-        nowrap=True
-    )
-
-
-    def highlight_code(code, language, attrs):
-        if not language:
-            return ""
-
-        try:
-            lexer = get_lexer_by_name(language)
-            return pygments_highlight(
-                code,
-                lexer,
-                _PYGMENTS_FORMATTER
-            )
-        except Exception:
-            # Langage inconnu : affichage normal
-            return ""
-
-
-    _MD = MarkdownIt(
-        "commonmark",
-        {
-            "breaks": True,
-            "html": False,
-            "highlight": highlight_code
-        }
-    ).enable(["table", "strikethrough"])
-
-except ImportError:
-    _MD = None
-    _PYGMENTS_FORMATTER = None
-
 from config import (
     CONTENT_MAX_WIDTH,
     CONTENT_SIDE_MARGIN,

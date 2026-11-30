@@ -731,6 +731,11 @@ class FunctionPlot(QWidget):
         minimum, maximum = float(bounds[0]), float(bounds[1])
         return minimum, maximum
 
+    def reset_view(self):
+        self.data.pop("view_x_range", None)
+        self.data.pop("view_y_range", None)
+        self.update()
+
     @staticmethod
     def _ticks(minimum, maximum, count):
         low, high, _step, ticks = InlineChart.nice_scale(minimum, maximum, count)

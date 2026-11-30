@@ -1,5 +1,4 @@
 import html
-import html as html_lib
 import json
 import re
 from pathlib import Path
@@ -12,47 +11,42 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 _APP_BASE_URL = QUrl(Path(__file__).resolve().parent.parent.as_uri() + "/")
 
 # Rendu Markdown fidèle (CommonMark, retours à la ligne, tableaux, code).
-# Installation : pip install markdown-it-py
-try:
-    from markdown_it import MarkdownIt
-    from pygments import highlight as pygments_highlight
-    from pygments.lexers import get_lexer_by_name
-    from pygments.formatters import HtmlFormatter
+from markdown_it import MarkdownIt
+from pygments import highlight as pygments_highlight
+from pygments.lexers import get_lexer_by_name
+from pygments.formatters import HtmlFormatter
 
-    # Configuration du thème syntaxique
-    _PYGMENTS_FORMATTER = HtmlFormatter(
-        style="dracula",
-        nowrap=True
-    )
-
-    def highlight_code(code, language, attrs):
-        if not language:
-            return ""
-
-        try:
-            lexer = get_lexer_by_name(language)
-            return pygments_highlight(
-                code,
-                lexer,
-                _PYGMENTS_FORMATTER
-            )
-        except Exception:
-            # Langage inconnu : affichage normal
-            return ""
+# Configuration du thème syntaxique
+_PYGMENTS_FORMATTER = HtmlFormatter(
+    style="dracula",
+    nowrap=True
+)
 
 
-    _MD = MarkdownIt(
-        "commonmark",
-        {
-            "breaks": True,
-            "html": False,
-            "highlight": highlight_code
-        }
-    ).enable(["table", "strikethrough"])
+def highlight_code(code, language, attrs):
+    if not language:
+        return ""
 
-except ImportError:
-    _MD = None
-    _PYGMENTS_FORMATTER = None
+    try:
+        lexer = get_lexer_by_name(language)
+        return pygments_highlight(
+            code,
+            lexer,
+            _PYGMENTS_FORMATTER
+        )
+    except Exception:
+        # Langage inconnu : affichage normal
+        return ""
+
+
+_MD = MarkdownIt(
+    "commonmark",
+    {
+        "breaks": True,
+        "html": False,
+        "highlight": highlight_code
+    }
+).enable(["table", "strikethrough"])
 
 def render_code_block(tokens, idx, options, env):
     token = tokens[idx]
@@ -105,8 +99,7 @@ def render_code_block(tokens, idx, options, env):
     """
 
 
-if _MD is not None:
-    _MD.renderer.rules["fence"] = render_code_block
+_MD.renderer.rules["fence"] = render_code_block
 def prepare_markdown_for_qt(markdown):
     """Force les retours à la ligne simples sans toucher aux blocs de code."""
     lines = (markdown or "").replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ").split("\n")
@@ -343,10 +336,7 @@ def markdown_to_html_full(markdown):
     if fences % 2:
         text += "\n```"
 
-    if _MD is not None:
-        html_body = _MD.render(text)
-    else:
-        html_body = "<pre>" + html_lib.escape(text) + "</pre>"
+    html_body = _MD.render(text)
 
     return (
             "<!DOCTYPE html><html><head><meta charset='utf-8'>"
@@ -418,9 +408,7 @@ class MarkdownWebView(QWebEngineView):
         fences = sum(1 for line in text.split("\n") if line.lstrip().startswith("```"))
         if fences % 2:
             text += "\n```"
-        if _MD is not None:
-            return _MD.render(text)
-        return "<pre>" + html_lib.escape(text) + "</pre>"
+        return _MD.render(text)
 
     def set_markdown(self, markdown):
         self._markdown_source = markdown or ""

@@ -34,18 +34,17 @@ conditions actuelles sur :
 Conservez les mentions de licence lors de l'ajout ou du remplacement d'icônes.
 Ne modifiez pas les règles de licence du projet tiers.
 
-## Dépendances principales
+## Dépendances Python
 
-JARVIS utilise notamment :
+Toutes les dépendances Python sont listées dans `requirements.txt`. Elles
+couvrent PyQt6 et PyQt6-WebEngine pour l'interface, Requests pour les API HTTP,
+PyAutoGUI, mss et Pillow pour le bureau, winotify pour les notifications,
+Markdown-It-py et Pygments pour le rendu, NumPy et PyVista pour les
+visualisations 3D, CadQuery pour la modélisation paramétrique, `ddgs` pour la
+recherche DuckDuckGo, `pyperclip` pour le collage du texte et `pypdf`,
+`python-docx` et `openpyxl` pour lire les pièces jointes PDF, DOCX et XLSX.
+Les noms d'import Python peuvent différer des noms des paquets PyPI ; leur
+correspondance est indiquée dans [`installation.md`](installation.md).
 
-- PyQt6 et PyQt6-WebEngine pour l'interface ;
-- Ollama pour l'inférence locale ;
-- Requests pour les API HTTP ;
-- PyAutoGUI, mss et Pillow pour l'écran et les actions bureau ;
-- Markdown-It-py et Pygments pour le rendu Markdown et la coloration ;
-- NumPy et PyVista pour les graphiques et visualisations 3D ;
-- CadQuery pour la modélisation paramétrique facultative ;
-- DuckDuckGo Search (`ddgs`) pour la recherche Web facultative ;
-- PyPDF, python-docx et openpyxl pour les pièces jointes facultatives.
-
-Consultez `requirements.txt` pour la liste déclarée des dépendances.
+Ollama est un logiciel externe et n'est pas un paquet Python déclaré dans
+`requirements.txt`.

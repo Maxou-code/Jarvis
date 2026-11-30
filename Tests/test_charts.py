@@ -20,6 +20,15 @@ class FunctionPlotTests(unittest.TestCase):
         self.assertEqual(len(result["functions"]), 2)
         self.assertEqual(result["x_range"], [-2.0, 2.0])
 
+    def test_function_plot_tool_is_registered_with_dispatch_name(self):
+        function_tool = next(
+            tool["function"]
+            for tool in tools
+            if tool["function"]["name"] == "plot_function"
+        )
+        self.assertIn("functions", function_tool["parameters"]["properties"])
+        self.assertIn("PNG 16:9", function_tool["description"])
+
     def test_function_expressions_reject_python_access(self):
         with self.assertRaises(ValueError):
             compile_plot_expression("__import__('os').system('whoami')")(x=0)

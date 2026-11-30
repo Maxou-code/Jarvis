@@ -22,7 +22,7 @@ pour chaque demande.
 Le modèle peut également combiner ces outils avec `calculate`, `run_python`,
 `plot_chart`, `plot_function`, `plot_surface` et `create_3d_model`. `plot_function`
 trace jusqu'à huit expressions en x, permet de déplacer ou zoomer la vue, et
-exporte le cadrage visible en PNG 4:3. `plot_surface` trace une expression
+exporte le cadrage visible en PNG 16:9. `plot_surface` trace une expression
 z=f(x,y), dans les plages choisies pour les trois axes ; la vue se tourne à la
 souris et affiche un repère XYZ discret. Il requiert PyVista. Ces deux traceurs
 acceptent uniquement un sous-ensemble sûr d'expressions mathématiques, et non

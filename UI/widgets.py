@@ -130,6 +130,16 @@ class ChartPreview(QFrame):
         title = QLabel(str(self.data.get("title", "Graphique"))[:120])
         toolbar.addWidget(title, 1)
 
+        chart_class = FunctionPlot if self.data.get("plot_type") == "function" else InlineChart
+        self.chart = chart_class(self.data, self)
+        if isinstance(self.chart, FunctionPlot):
+            recenter_button = QPushButton()
+            recenter_button.setIcon(QIcon("Icons/expand-solid-full.svg"))
+            recenter_button.setToolTip("Recentrer la vue")
+            recenter_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            recenter_button.clicked.connect(self.chart.reset_view)
+            toolbar.addWidget(recenter_button)
+
         open_button = QPushButton()
         open_button.setIcon(QIcon("Icons/arrow-up-right-from-square-solid-full.svg"))
         open_button.setToolTip("Ouvrir en grand")
@@ -150,8 +160,6 @@ class ChartPreview(QFrame):
         toolbar.addWidget(save_button)
         layout.addLayout(toolbar)
 
-        chart_class = FunctionPlot if self.data.get("plot_type") == "function" else InlineChart
-        self.chart = chart_class(self.data, self)
         layout.addWidget(self.chart)
 
 

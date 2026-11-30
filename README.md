@@ -91,7 +91,9 @@ Le mode ingénieur peut également s'appuyer sur `calculate`, `run_python`, `plo
 - Un modèle Ollama compatible avec le format de conversation et les appels d'outils utilisés par l'application.
 - Une connexion Internet seulement pour la recherche Web et les téléchargements.
 
-PyVista et NumPy sont installés avec les dépendances principales : ils permettent l'affichage des surfaces 3D et des modèles STL. CadQuery et les lecteurs PDF, Word et Excel restent optionnels.
+PyVista et NumPy permettent l'affichage des surfaces 3D et des modèles STL.
+CadQuery, la recherche DuckDuckGo et les lecteurs PDF, Word et Excel sont
+également installés avec les dépendances requises.
 
 ## Installation
 
@@ -111,16 +113,23 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .\.venv\Scripts\Activate.ps1
 ```
 
-Les dépendances principales, dont PyVista et NumPy nécessaires aux visualisations 3D, sont déclarées dans [`requirements.txt`](requirements.txt). Les fonctions facultatives comprennent notamment :
+Les dépendances requises, dont PyVista et NumPy pour les visualisations 3D, sont
+déclarées dans [`requirements.txt`](requirements.txt). Les imports Python et
+leurs noms de paquets sont détaillés dans
+[`Docs/installation.md`](Docs/installation.md). Tous les paquets nécessaires
+aux outils ci-dessous sont installés avec `requirements.txt` :
 
 | Paquets | Usage |
 |---|---|
-| `cadquery` | Construction et export STL des modèles paramétriques (optionnel) |
+| `cadquery` | Construction et export STL des modèles paramétriques |
 | `pypdf` | Extraction du texte des PDF |
 | `python-docx` | Extraction du texte des documents DOCX |
 | `openpyxl` | Extraction des feuilles des classeurs XLSX |
 | `ddgs` | Recherche DuckDuckGo |
 | `pyperclip` | Fonctions liées au presse-papiers |
+
+Ces paquets font partie des dépendances requises et sont installés avec la
+commande `python -m pip install -r requirements.txt`.
 
 ## Configuration
 
@@ -187,7 +196,7 @@ Exemples :
 
 ### Pièces jointes
 
-L'application peut extraire du texte depuis des fichiers texte courants (`.txt`, `.md`, `.py`, `.json`, `.csv`, `.xml`, `.html`, `.css`, `.js`, `.log`, `.yaml`, `.yml`, `.ini`), ainsi que depuis les PDF, DOCX et XLSX si les bibliothèques optionnelles correspondantes sont installées. Les images courantes peuvent être envoyées comme images si le modèle les accepte. Pour les autres formats, l'application joint le fichier à la conversation, mais n'en extrait pas automatiquement le contenu.
+L'application peut extraire du texte depuis des fichiers texte courants (`.txt`, `.md`, `.py`, `.json`, `.csv`, `.xml`, `.html`, `.css`, `.js`, `.log`, `.yaml`, `.yml`, `.ini`), ainsi que depuis les PDF, DOCX et XLSX grâce aux bibliothèques installées avec les dépendances requises. Les images courantes peuvent être envoyées comme images si le modèle les accepte. Pour les autres formats, l'application joint le fichier à la conversation, mais n'en extrait pas automatiquement le contenu.
 
 ## Outils disponibles
 
@@ -209,7 +218,7 @@ Les outils sont proposés au modèle par appel de fonction. Le modèle décide l
 | Souris | `move_mouse`, `click_mouse`, `mouse_down`, `mouse_up`, `drag_mouse`, `scroll_mouse`, `release_all_mouse_buttons` |
 | Clavier et notifications | `type_text`, `press_key`, `hotkey`, `notify_user` |
 
-Les graphiques natifs prennent en charge les lignes et les barres. `plot_function` trace jusqu'à huit fonctions continues, avec déplacement de la vue à la souris et export PNG 4:3 du cadrage choisi. `plot_surface` échantillonne localement une fonction `z=f(x,y)` et fournit une vue 3D interactive avec axes gradués ; seules la fonction et les plages sont transmises à Ollama pour limiter la taille de la réponse. Les surfaces 3D et les fonctions sont enregistrées dans les conversations. PyVista et NumPy sont installés automatiquement par `requirements.txt`. Ces outils acceptent uniquement des expressions mathématiques limitées, sans exécuter de code Python. La modélisation CAO produit des STL dans le workspace avec CadQuery (optionnel) ; PyVista assure leur visualisation interactive et l'export PNG 4:3.
+Les graphiques natifs prennent en charge les lignes et les barres. `plot_function` trace jusqu'à huit fonctions continues, avec déplacement de la vue à la souris et export PNG 16:9 du cadrage choisi. `plot_surface` échantillonne localement une fonction `z=f(x,y)` et fournit une vue 3D interactive avec axes gradués ; seules la fonction et les plages sont transmises à Ollama pour limiter la taille de la réponse. Les surfaces 3D et les fonctions sont enregistrées dans les conversations. PyVista et NumPy sont installés automatiquement par `requirements.txt`. Ces outils acceptent uniquement des expressions mathématiques limitées, sans exécuter de code Python. La modélisation CAO produit des STL dans le workspace avec CadQuery ; PyVista assure leur visualisation interactive et l'export PNG 4:3.
 
 ## Données et confidentialité
 
@@ -281,7 +290,7 @@ ollama pull qwen3.5:9b
 ollama create Jarvis-3.5 -f .\Jarvis-3.5
 ```
 
-### Une bibliothèque ou une fonction facultative manque
+### Une dépendance requise manque
 
 Activez l'environnement virtuel du projet, puis réinstallez les dépendances :
 
@@ -290,15 +299,16 @@ Activez l'environnement virtuel du projet, puis réinstallez les dépendances :
 python -m pip install -r requirements.txt
 ```
 
-PyVista et NumPy sont installés par `requirements.txt`. CadQuery et les lecteurs de documents sont optionnels ; installez seulement le paquet nécessaire si son outil est requis (par exemple `python -m pip install cadquery`).
+`requirements.txt` installe toutes les dépendances de l'application, y compris
+CadQuery, la recherche DuckDuckGo et les lecteurs de documents.
 
 ### La recherche Web échoue
 
-Vérifiez l'accès Internet et la présence de `ddgs`. Les clés Bing et Google sont facultatives. Si le PC est hors ligne ou si aucun moteur ne renvoie de résultat, JARVIS ne peut pas effectuer la recherche.
+Vérifiez l'accès Internet. Les clés Bing et Google sont facultatives. Si le PC est hors ligne ou si aucun moteur ne renvoie de résultat, JARVIS ne peut pas effectuer la recherche.
 
 ### Les PDF, documents ou images ne sont pas analysés
 
-Installez la dépendance de lecture correspondant au format (`pypdf`, `python-docx` ou `openpyxl`). Pour les images, vérifiez que le modèle choisi prend en charge l'entrée visuelle.
+Vérifiez que l'installation de `requirements.txt` s'est terminée correctement. Pour les images, vérifiez que le modèle choisi prend en charge l'entrée visuelle.
 
 ### Le modèle 3D ou son aperçu ne s'affiche pas
 

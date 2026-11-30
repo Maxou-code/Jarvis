@@ -3,6 +3,7 @@ import os
 import re
 
 import requests
+from ddgs import DDGS
 
 def _check_internet_connection():
     """Teste plusieurs destinations HTTPS ; une seule réponse suffit à confirmer Internet."""
@@ -37,7 +38,6 @@ def web_search(query, max_results=5):
     if not _check_internet_connection(): raise ConnectionError("Recherche impossible : ce PC ne semble pas connecté à Internet.")
     query = query.strip(); gathered = []; errors = []
     try:
-        from ddgs import DDGS
         for item in (DDGS().text(query, max_results=max_results * 2, safesearch="moderate") or []):
             gathered.append({"titre":item.get("title",""),"url":item.get("href",""),"extrait":item.get("body",""),"moteur":"DuckDuckGo"})
     except Exception as exc: errors.append(f"DuckDuckGo : {type(exc).__name__}: {exc}")

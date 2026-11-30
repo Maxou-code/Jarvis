@@ -12,8 +12,11 @@ CadQuery, PyVista, NumPy et les lecteurs de documents ont des rôles distincts :
 
 - PyVista et NumPy sont déclarés dans `requirements.txt` et servent aux surfaces
   et visualisations 3D.
-- CadQuery est facultatif et sert à construire des solides paramétriques.
-- `pypdf`, `python-docx` et `openpyxl` sont facultatifs pour lire PDF, DOCX et XLSX.
+- Les autres dépendances requises couvrent l'interface, le rendu Markdown, les
+  requêtes HTTP, les interactions avec le bureau Windows, la recherche Web,
+  la CAO et la lecture des documents.
+- Toutes les dépendances Python de l'application sont requises et installées
+  par `requirements.txt`.
 
 ## Installer JARVIS
 
@@ -69,14 +72,30 @@ python main.py
 Le serveur Ollama doit écouter `http://localhost:11434` sauf modification de
 `URL` dans `config.py`.
 
-## Dépendances facultatives
+## Correspondance des dépendances
 
-```powershell
-python -m pip install cadquery
-python -m pip install pypdf python-docx openpyxl
-python -m pip install ddgs pyperclip
-```
+`requirements.txt` contient les dépendances requises par les imports exécutés
+par l'application. Les modules de la bibliothèque standard Python et les modules
+du projet ne nécessitent pas d'installation séparée. Les imports externes et
+leurs noms de paquets PyPI correspondants sont :
 
-Sans `ddgs`, la recherche Web DuckDuckGo n'est pas disponible. L'application
-peut être lancée avec des fonctions optionnelles absentes ; elles échoueront
-avec un message explicite ou resteront indisponibles selon leur intégration.
+| Import Python | Paquet PyPI | Usage |
+|---|---|---|
+| `PyQt6` | `PyQt6` | Interface |
+| `PyQt6.QtWebEngineCore`, `PyQt6.QtWebEngineWidgets` | `PyQt6-WebEngine` | Aperçu Web et Markdown |
+| `requests` | `requests` | API Ollama et recherche Web |
+| `pyautogui` | `PyAutoGUI` | Interactions avec le bureau |
+| `mss` | `mss` | Capture d'écran |
+| `PIL` | `Pillow` | Traitement des images |
+| `winotify` | `winotify` | Notifications Windows |
+| `markdown_it` | `markdown-it-py` | Analyse Markdown |
+| `pygments` | `Pygments` | Coloration syntaxique |
+| `numpy` | `numpy` | Échantillonnage des surfaces 3D |
+| `pyvista` | `pyvista` | Visualisation 3D |
+| `cadquery` | `cadquery` | Construction de solides paramétriques |
+| `ddgs` | `ddgs` | Recherche DuckDuckGo |
+| `pyperclip` | `pyperclip` | Collage du texte saisi |
+| `pypdf` | `pypdf` | Extraction du texte des PDF |
+| `docx` | `python-docx` | Extraction du texte des DOCX |
+| `openpyxl` | `openpyxl` | Extraction du contenu des XLSX |
+| `PyQt6.sip` | `pyqt6-sip` | Support SIP de PyQt6 |

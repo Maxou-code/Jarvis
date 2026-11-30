@@ -93,7 +93,7 @@ def stream_chat(
     payload = {
         "model": MODEL,
         "messages": request_messages,
-        "Tools": tools,
+        "tools": tools,
         "stream": True,
         "think": think_enabled
     }
@@ -219,17 +219,42 @@ def stream_chat(
                 break
 
         # Vérification de la réponse
-        if not content_parts and not tool_calls:
-            print("\n[AVERTISSEMENT] Ollama a terminé sans contenu ni outil.")
-            print(f"[DIAGNOSTIC] Réflexion reçue : {thinking_length} caractères")
-            print(f"[DIAGNOSTIC] done : {last_chunk.get('done')}")
-            print(f"[DIAGNOSTIC] done_reason : {last_chunk.get('done_reason')}")
-            print(f"[DIAGNOSTIC] eval_count : {last_chunk.get('eval_count')}")
-            raise RuntimeError(
-                "Ollama a terminé sans fournir de réponse ni demander d'outil."
+        last_tool_succeeded = False
+        if request_messages and request_messages[-1].get("role") == "tool":
+            try:
+                tool_result = json.loads(request_messages[-1].get("content", ""))
+            except (TypeError, json.JSONDecodeError):
+                tool_result = {}
+            last_tool_succeeded = (
+                isinstance(tool_result, dict)
+                and tool_result.get("success") is True
             )
 
-        content = "".join(content_parts)
+        if not content_parts and not tool_calls:
+            if (
+                last_tool_succeeded
+                and thinking_length
+                and last_chunk.get("done") is True
+                and last_chunk.get("done_reason") == "stop"
+            ):
+                content = "Traitement terminé."
+                if on_response_start:
+                    on_response_start()
+                if on_token:
+                    on_token(content)
+                if MODEL_OUTPUT_TO_CONSOLE:
+                    print("\nJARVIS > " + content)
+            else:
+                print("\n[AVERTISSEMENT] Ollama a terminé sans contenu ni outil.")
+                print(f"[DIAGNOSTIC] Réflexion reçue : {thinking_length} caractères")
+                print(f"[DIAGNOSTIC] done : {last_chunk.get('done')}")
+                print(f"[DIAGNOSTIC] done_reason : {last_chunk.get('done_reason')}")
+                print(f"[DIAGNOSTIC] eval_count : {last_chunk.get('eval_count')}")
+                raise RuntimeError(
+                    "Ollama a terminé sans fournir de réponse ni demander d'outil."
+                )
+        else:
+            content = "".join(content_parts)
 
         if header_printed:
             print()

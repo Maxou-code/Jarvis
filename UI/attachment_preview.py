@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from docx import Document
+from openpyxl import load_workbook
 from PyQt6.QtCore import QSize, Qt, QUrl
 from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
 from PyQt6.QtWidgets import (
@@ -7,6 +9,7 @@ from PyQt6.QtWidgets import (
     QPlainTextEdit, QPushButton, QScrollArea, QVBoxLayout,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
+from pypdf import PdfReader
 
 
 IMAGE_EXTENSIONS = {
@@ -31,38 +34,26 @@ def create_attachment_button(icon_path, tooltip, parent=None):
 def extract_attachment_text(path):
     suffix = path.suffix.lower()
     if suffix == ".pdf":
-        try:
-            from pypdf import PdfReader
-            reader = PdfReader(str(path))
-            return "\n".join(page.extract_text() or "" for page in reader.pages)
-        except ImportError:
-            return "[PDF joint : installez pypdf pour extraire son texte.]"
+        reader = PdfReader(str(path))
+        return "\n".join(page.extract_text() or "" for page in reader.pages)
     if suffix == ".docx":
-        try:
-            from docx import Document
-            document = Document(str(path))
-            chunks = [paragraph.text for paragraph in document.paragraphs]
-            for table in document.tables:
-                for row in table.rows:
-                    chunks.append(" | ".join(cell.text for cell in row.cells))
-            return "\n".join(chunks)
-        except ImportError:
-            return "[DOCX joint : installez python-docx pour en extraire le texte.]"
+        document = Document(str(path))
+        chunks = [paragraph.text for paragraph in document.paragraphs]
+        for table in document.tables:
+            for row in table.rows:
+                chunks.append(" | ".join(cell.text for cell in row.cells))
+        return "\n".join(chunks)
     if suffix == ".xlsx":
-        try:
-            from openpyxl import load_workbook
-            workbook = load_workbook(str(path), read_only=True, data_only=True)
-            chunks = []
-            for sheet in workbook.worksheets:
-                chunks.append(f"[Feuille : {sheet.title}]")
-                for row in sheet.iter_rows(values_only=True):
-                    values = ["" if value is None else str(value) for value in row]
-                    if any(values):
-                        chunks.append(" | ".join(values))
-            workbook.close()
-            return "\n".join(chunks)
-        except ImportError:
-            return "[XLSX joint : installez openpyxl pour en extraire le contenu.]"
+        workbook = load_workbook(str(path), read_only=True, data_only=True)
+        chunks = []
+        for sheet in workbook.worksheets:
+            chunks.append(f"[Feuille : {sheet.title}]")
+            for row in sheet.iter_rows(values_only=True):
+                values = ["" if value is None else str(value) for value in row]
+                if any(values):
+                    chunks.append(" | ".join(values))
+        workbook.close()
+        return "\n".join(chunks)
     if suffix in TEXT_EXTENSIONS:
         try:
             return path.read_text(encoding="utf-8")

@@ -1,4 +1,5 @@
 import pyautogui
+import pyperclip
 
 ALLOWED_KEYS = {
     "enter", "tab", "space", "esc",
@@ -12,14 +13,8 @@ def type_text(text):
         raise ValueError("Le texte doit être une chaîne.")
     if len(text) > 5000:
         raise ValueError("Texte trop long (maximum 5000 caractères).")
-    # clipboard permet de mieux gérer les accents et caractères Unicode sous Windows.
-    try:
-        import pyperclip
-        pyperclip.copy(text)
-        pyautogui.hotkey("ctrl", "v")
-    except ImportError:
-        # Repli compatible ASCII si pyperclip n'est pas installé.
-        pyautogui.write(text, interval=0.005)
+    pyperclip.copy(text)
+    pyautogui.hotkey("ctrl", "v")
     return f"Texte saisi ({len(text)} caractères)."
 ALLOWED_HOTKEYS = {
     ("ctrl", "s"),

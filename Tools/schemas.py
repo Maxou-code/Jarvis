@@ -173,7 +173,7 @@ tools = [
         "plot_function",
         "Trace de 1 à 8 fonctions continues y=f(x) dans un graphique interactif. "
         "Choisis les plages visibles x_range et y_range. L'utilisateur peut déplacer "
-        "la vue par glisser-déposer et enregistrer une image PNG 4:3 de la vue courante. "
+        "la vue par glisser-déposer et enregistrer une image PNG 16:9 de la vue courante. "
         "Les expressions acceptent x, pi, e, +, -, *, /, ^ ou ** et les fonctions "
         "sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, exp, log, log10, sqrt, abs, floor, ceil.",
         {

@@ -6,6 +6,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 import pyautogui
+import pyperclip
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 SW_RESTORE = 9
@@ -178,12 +179,8 @@ def search_application_from_start_menu(display_name):
     pyautogui.press("win")
     time.sleep(0.6)
 
-    try:
-        import pyperclip
-        pyperclip.copy(display_name)
-        pyautogui.hotkey("ctrl", "v")
-    except ImportError:
-        pyautogui.write(display_name, interval=0.04)
+    pyperclip.copy(display_name)
+    pyautogui.hotkey("ctrl", "v")
 
     time.sleep(1.2)
     pyautogui.press("enter")

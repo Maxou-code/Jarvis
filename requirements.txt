@@ -1,4 +1,4 @@
-# Dependances principales de l'application
+# Dépendances requises par l'application
 PyQt6
 PyQt6-WebEngine
 requests
@@ -10,13 +10,10 @@ markdown-it-py
 Pygments
 numpy
 pyvista
-
-# Outils et formats facultatifs
 cadquery
 ddgs
 pyperclip
 pypdf
 python-docx
 openpyxl
-
 pyqt6-sip

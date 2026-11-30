@@ -270,6 +270,14 @@ class PreviewPanel(QFrame):
         self.title.setObjectName("previewTitle")
         toolbar.addWidget(self.title, 1)
 
+        self.recenter_button = QPushButton()
+        self.recenter_button.setIcon(QIcon("Icons/expand-solid-full.svg"))
+        self.recenter_button.setToolTip("Recentrer la vue")
+        self.recenter_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.recenter_button.clicked.connect(self._recenter_function_plot)
+        self.recenter_button.hide()
+        toolbar.addWidget(self.recenter_button)
+
         close_button = QPushButton()
         close_button.setIcon(QIcon("Icons/xmark-solid-full.svg"))
         close_button.setFixedSize(25, 25)
@@ -293,7 +301,7 @@ class PreviewPanel(QFrame):
         self.copy_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.copy_button.clicked.connect(self._copy_code)
         self.copy_button.hide()
-        toolbar.insertWidget(1, self.copy_button)
+        toolbar.insertWidget(2, self.copy_button)
 
         self._copy_feedback_progress = 0.0
         self._copy_feedback_target = 0.0
@@ -318,7 +326,7 @@ class PreviewPanel(QFrame):
         self.visualize_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.visualize_button.toggled.connect(self._toggle_html_preview)
         self.visualize_button.hide()
-        toolbar.insertWidget(2, self.visualize_button)
+        toolbar.insertWidget(3, self.visualize_button)
 
         self.save_button = QPushButton()
         self.save_button.setIcon(QIcon("Icons/download-solid-full.svg"))
@@ -327,14 +335,14 @@ class PreviewPanel(QFrame):
         self.save_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.save_button.clicked.connect(self._save_active_content)
         self.save_button.hide()
-        toolbar.insertWidget(3, self.save_button)
+        toolbar.insertWidget(4, self.save_button)
 
         self.detach_button = QPushButton()
         self.detach_button.setIcon(QIcon("Icons/window-restore-solid-full.svg"))
         self.detach_button.setToolTip("Ouvrir dans une fenêtre séparée")
         self.detach_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.detach_button.clicked.connect(self._detach_active_content)
-        toolbar.insertWidget(4, self.detach_button)
+        toolbar.insertWidget(5, self.detach_button)
         self.detach_button.setVisible(show_detach_button)
 
 
@@ -375,6 +383,7 @@ class PreviewPanel(QFrame):
             self.title.setText("GRAPHIQUE")
             self.save_button.setVisible(True)
             self.copy_button.hide()
+            self.recenter_button.setVisible(isinstance(content, FunctionPlot))
         elif kind == "surface3d":
             content = FunctionSurfaceViewer(
                 data, self.content_stack, show_open_button=False,
@@ -531,7 +540,7 @@ class PreviewPanel(QFrame):
         if target.suffix.lower() != ".png":
             target = target.with_suffix(".png")
 
-        image = QImage(1600, 1200, QImage.Format.Format_ARGB32_Premultiplied)
+        image = QImage(1920, 1080, QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(QColor("#06111A"))
         chart_class = FunctionPlot if data.get("plot_type") == "function" else InlineChart
         chart = chart_class(data)
@@ -566,6 +575,12 @@ class PreviewPanel(QFrame):
         self.save_button.hide()
         self.copy_button.hide()
         self.visualize_button.hide()
+        self.recenter_button.hide()
+
+    def _recenter_function_plot(self):
+        content = self.content_stack.currentWidget()
+        if isinstance(content, FunctionPlot):
+            content.reset_view()
 
     def clear_content(self):
         self._clear_content()
