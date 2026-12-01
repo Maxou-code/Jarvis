@@ -1,16 +1,25 @@
 import json
 import re
 import traceback
+from pathlib import Path
 
 import requests
 
 from config import (MAX_ERROR_DETAILS, MAX_HISTORY_MESSAGES, MAX_RECOVERY_ATTEMPTS,
                     MAX_TOOL_ROUNDS, MODEL, MODEL_OUTPUT_TO_CONSOLE,
-                    REQUEST_TIMEOUT, THINK_ENABLED, URL)
+                    HISTORY_LIMIT_ENABLED, OLLAMA_TIMEOUT_ENABLED,
+                    OLLAMA_CONTEXT_LENGTH, OLLAMA_MAX_CONTEXT_LENGTH,
+                    REQUEST_TIMEOUT, THINK_ENABLED, TOOL_ROUND_LIMIT_ENABLED, URL)
 from prompts import ENGINEERING_MODE_PROMPT, SYSTEM_PROMPT
 from Core.dispatcher import execute_tool, normalize_tool_arguments
 from Tools.schemas import tools
 from Tools.screen import capture_screen
+
+CADQUERY_MAIN_GUIDE = (
+    Path(__file__).resolve().parent.parent
+    / "DocsCADQuery"
+    / "CADQUERY_GUIDE.md"
+)
 
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 _system_ready = False
@@ -45,7 +54,7 @@ def load_modelfile_system():
         response = requests.post(
             URL.rsplit("/api/", 1)[0] + "/api/show",
             json={"model": MODEL, "name": MODEL},
-            timeout=10,
+            timeout=10 if OLLAMA_TIMEOUT_ENABLED else None,
         )
         response.raise_for_status()
         data = response.json()
@@ -69,14 +78,15 @@ def ensure_system_prompt():
     if _system_ready:
         return
     base = load_modelfile_system()
-    if base is None:
-        return  # Ollama ne répond pas : nouvel essai au prochain message
-    messages[0]["content"] = (base + "\n\n" + SYSTEM_PROMPT.strip()) if base else SYSTEM_PROMPT
-    _system_ready = True
+    guide = CADQUERY_MAIN_GUIDE.read_text(encoding="utf-8").strip()
+    system_parts = [part for part in (base, SYSTEM_PROMPT.strip()) if part]
+    system_parts.extend(("GUIDE CADQUERY — CONTEXTE PRINCIPAL", guide))
+    messages[0]["content"] = "\n\n".join(system_parts)
+    _system_ready = base is not None
 def stream_chat(
     on_token=None, on_thinking=None, on_tool=None, on_response_start=None,
     think_enabled=THINK_ENABLED, cancel_event=None, on_stream_response=None,
-    engineering_mode=False,
+    engineering_mode=False, context_length=OLLAMA_CONTEXT_LENGTH,
 ):
     """
     Streaming Ollama robuste pour JARVIS.
@@ -95,7 +105,8 @@ def stream_chat(
         "messages": request_messages,
         "tools": tools,
         "stream": True,
-        "think": think_enabled
+        "think": think_enabled,
+        "options": {"num_ctx": context_length},
     }
 
     content_parts = []
@@ -113,7 +124,7 @@ def stream_chat(
             URL,
             json=payload,
             stream=True,
-            timeout=REQUEST_TIMEOUT,
+            timeout=REQUEST_TIMEOUT if OLLAMA_TIMEOUT_ENABLED else None,
         )
         if on_stream_response:
             on_stream_response(response)
@@ -307,13 +318,36 @@ def append_tool_result(call, name, result):
 def trim_history():
     """Limite la mémoire envoyée à Ollama entre deux demandes utilisateur."""
     global messages
-    if len(messages) > MAX_HISTORY_MESSAGES + 1:
+    if HISTORY_LIMIT_ENABLED and len(messages) > MAX_HISTORY_MESSAGES + 1:
         first_kept = len(messages) - MAX_HISTORY_MESSAGES
         while first_kept < len(messages) and messages[first_kept].get("role") != "user":
             first_kept += 1
         if first_kept == len(messages):
             first_kept = len(messages) - MAX_HISTORY_MESSAGES
         messages = [messages[0]] + messages[first_kept:]
+
+
+def _is_context_length_error(error):
+    response = getattr(error, "response", None)
+    if getattr(response, "status_code", None) != 400:
+        return False
+
+    details = getattr(response, "text", "") or ""
+    try:
+        payload = response.json()
+    except (AttributeError, ValueError):
+        payload = None
+    if isinstance(payload, dict):
+        details += " " + str(payload.get("error", ""))
+
+    message = (str(error) + " " + details).lower()
+    return (
+        "context length" in message
+        or "prompt is longer than the context" in message
+        or "context length exceeded" in message
+    )
+
+
 def ask_jarvis(
     user_input, user_images=None, callbacks=None, think_enabled=THINK_ENABLED,
     cancel_event=None, engineering_mode=False,
@@ -328,8 +362,14 @@ def ask_jarvis(
     messages.append(user_message)
 
     recovery_attempts = 0
+    context_length = min(OLLAMA_CONTEXT_LENGTH, OLLAMA_MAX_CONTEXT_LENGTH)
 
-    for round_number in range(1, MAX_TOOL_ROUNDS + 1):
+    round_number = 0
+    while True:
+        if TOOL_ROUND_LIMIT_ENABLED and round_number >= MAX_TOOL_ROUNDS:
+            break
+        round_number += 1
+
         if cancel_event is not None and cancel_event.is_set():
             return
 
@@ -347,6 +387,7 @@ def ask_jarvis(
                 cancel_event=cancel_event,
                 on_stream_response=callbacks.get("on_stream_response"),
                 engineering_mode=engineering_mode,
+                context_length=context_length,
             )
             if cancel_event is not None and cancel_event.is_set():
                 return
@@ -355,6 +396,50 @@ def ask_jarvis(
         except Exception as error:
             if cancel_event is not None and cancel_event.is_set():
                 return
+            if _is_context_length_error(error):
+                if context_length < OLLAMA_MAX_CONTEXT_LENGTH:
+                    previous_context_length = context_length
+                    context_length = min(
+                        context_length * 2,
+                        OLLAMA_MAX_CONTEXT_LENGTH,
+                    )
+                    recovery_attempts = 0
+                    if callbacks.get("on_tool"):
+                        callbacks["on_tool"](
+                            "Nouvelle tentative",
+                            "Contexte Ollama",
+                            {
+                                "contexte_precedent": previous_context_length,
+                                "nouveau_contexte": context_length,
+                                "maximum": OLLAMA_MAX_CONTEXT_LENGTH,
+                            },
+                        )
+                    print(
+                        f"\n[CONTEXTE] Contexte Ollama augmenté de "
+                        f"{previous_context_length} à {context_length} tokens."
+                    )
+                    continue
+
+                error_message = (
+                    f"La demande dépasse la capacité de contexte maximale configurée "
+                    f"({OLLAMA_MAX_CONTEXT_LENGTH} tokens). Réduis l'historique ou "
+                    "le contenu de la demande, ou augmente OLLAMA_MAX_CONTEXT_LENGTH "
+                    "si la mémoire disponible le permet."
+                )
+                print(f"\n[ÉCHEC] {error_message}")
+                if callbacks.get("on_tool"):
+                    callbacks["on_tool"]("Erreur système", "Contexte Ollama", {
+                        "type": type(error).__name__,
+                        "message": error_message,
+                    })
+                if callbacks.get("on_response_start"):
+                    callbacks["on_response_start"]()
+                if callbacks.get("on_token"):
+                    callbacks["on_token"](error_message)
+                messages.append({"role": "assistant", "content": error_message})
+                trim_history()
+                return
+
             recovery_attempts += 1
 
             error_type = type(error).__name__
@@ -494,10 +579,7 @@ def ask_jarvis(
         trim_history()
         return
 
-    limit_details = (
-        f"JARVIS a atteint la limite de {MAX_TOOL_ROUNDS} cycles d'outils "
-        f"ou de {MAX_RECOVERY_ATTEMPTS} tentatives de récupération."
-    )
+    limit_details = f"JARVIS a atteint la limite de {MAX_TOOL_ROUNDS} cycles d'outils."
     print("\n[LIMITE] " + limit_details)
     failure_message = (
         "Je n'ai pas pu terminer cette tâche : "

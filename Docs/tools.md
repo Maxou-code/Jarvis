@@ -36,7 +36,7 @@ ne garantit pas qu'un modèle les utilisera correctement.
 | `plot_function` | Courbes interactives y=f(x), export PNG |
 | `plot_surface` | Surface 3D PyVista, export PNG |
 | `create_3d_model` | Modèle STL depuis un script CadQuery |
-| `read_cadquery_guide` | Contenu de `Docs/cadquery.md` |
+| `read_cadquery_guide` | Documents Markdown de `DocsCADQuery/` |
 
 Les expressions mathématiques utilisent des évaluateurs restreints, pas du code
 Python arbitraire. Les détails des plages et expressions sont documentés dans

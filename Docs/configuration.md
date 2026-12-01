@@ -8,6 +8,11 @@ Les principaux réglages sont définis dans `config.py`.
 |---|---|---|
 | `MODEL` | `Jarvis-3.5` | Nom exact du modèle Ollama |
 | `URL` | `http://localhost:11434/api/chat` | Endpoint de chat |
+| `OLLAMA_TIMEOUT_ENABLED` | `False` | Active les délais d'attente Ollama (`REQUEST_TIMEOUT` pour le chat, 10 s pour la lecture du Modelfile) |
+| `OLLAMA_CONTEXT_LENGTH` | `16 384` | Taille de contexte initiale transmise à Ollama |
+| `OLLAMA_MAX_CONTEXT_LENGTH` | `262 144` | Plafond auquel Jarvis augmente progressivement `num_ctx` après une erreur de contexte |
+| `TOOL_ROUND_LIMIT_ENABLED` | `False` | Active la limite de `MAX_TOOL_ROUNDS` cycles d'outils (50) par demande |
+| `HISTORY_LIMIT_ENABLED` | `False` | Active la limite de `MAX_HISTORY_MESSAGES` messages (36) conservés dans le contexte |
 | `WORKSPACE` | `%USERPROFILE%\Jarvis_Workspace` | Racine des sorties locales |
 | `ENGINEERING_MODE_DEFAULT` | `True` | État initial du bouton ingénieur |
 | `THINK_ENABLED` | `True` | État initial de la réflexion |
@@ -23,6 +28,11 @@ Les principaux réglages sont définis dans `config.py`.
 
 Les constantes complètes sont disponibles dans `config.py` et peuvent être
 ajustées pour la machine.
+
+Le plafond `262 144` correspond à la longueur de contexte native de Qwen3.5-9B.
+La mémoire nécessaire augmente avec le contexte ; si Ollama ne peut pas réserver
+assez de mémoire, réduisez `OLLAMA_MAX_CONTEXT_LENGTH`. Pour un autre modèle,
+utilisez son plafond de contexte documenté.
 
 ## Fichiers locaux
 

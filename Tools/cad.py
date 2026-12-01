@@ -7,12 +7,37 @@ from Core.paths import safe_path
 from Tools.python_runner import run_python
 
 
+CADQUERY_DOCS_DIR = Path(__file__).resolve().parent.parent / "DocsCADQuery"
+
+
 def read_cadquery_guide():
-    """Lit uniquement le guide CadQuery fourni avec l'application."""
-    guide_path = Path(__file__).resolve().parent.parent / "Docs" / "cadquery.md"
-    if not guide_path.is_file():
-        raise FileNotFoundError(f"Guide CadQuery introuvable : {guide_path}")
-    return guide_path.read_text(encoding="utf-8")
+    """Lit les documents CadQuery fournis avec l'application."""
+    if not CADQUERY_DOCS_DIR.is_dir():
+        raise FileNotFoundError(
+            f"Dossier de documentation CadQuery introuvable : {CADQUERY_DOCS_DIR}"
+        )
+
+    priority = {
+        "CADQUERY_GUIDE.md": 0,
+        "CADQUERY_OPERATIONS.md": 1,
+        "CADQUERY_MECHANICAL.md": 2,
+        "CADQUERY_TROUBLESHOOTING.md": 3,
+        "CADQUERY_EXAMPLES.md": 4,
+        "README.md": 5,
+    }
+    guide_files = sorted(
+        CADQUERY_DOCS_DIR.glob("*.md"),
+        key=lambda path: (priority.get(path.name, 6), path.name.casefold()),
+    )
+    if not guide_files:
+        raise FileNotFoundError(
+            f"Aucun fichier Markdown trouvé dans {CADQUERY_DOCS_DIR}"
+        )
+
+    return "\n\n".join(
+        f"# Fichier : {path.name}\n\n{path.read_text(encoding='utf-8').strip()}"
+        for path in guide_files
+    )
 
 
 def create_3d_model(title, code, filename="modele_3d"):

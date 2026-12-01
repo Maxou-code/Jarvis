@@ -118,7 +118,7 @@ tools = [
         ["query"]
     ),
     make_tool("list_python_packages", "Liste les bibliothèques Python installées et les modules importables dans l’environnement de JARVIS. À utiliser avant de choisir une bibliothèque.", {}, []),
-    make_tool("read_cadquery_guide", "Lit le guide CadQuery fourni avec Jarvis (Docs/cadquery.md). À consulter pour les opérations, sélecteurs et contraintes des scripts 3D.", {}, []),
+    make_tool("read_cadquery_guide", "Lit tous les documents Markdown de DocsCADQuery (guide, opérations, conception mécanique, dépannage, exemples et README). Le guide principal est déjà présent dans le contexte ; utilise cet outil pour les références détaillées.", {}, []),
     make_tool("run_python", "Exécute du Python dans un processus séparé. Tous les modules standard et packages installés dans l’environnement Python de JARVIS sont importables. Écritures limitées au workspace ; réseau, processus externes et suppressions bloqués ; 30 s maximum. Ce n’est pas une sandbox inviolable.", {"code":string_prop("Code Python complet."),"timeout":{"type":"integer","description":"Délai de 1 à 30 secondes."}},["code"]),
     make_tool("list_managed_files", "Liste workspace/, documents/, downloads/, desktop/ ou un shared_N autorisé.", {"location":string_prop("Dossier, par exemple documents/ ou workspace/")},["location"]),
     make_tool("read_managed_file", "Lit un fichier d'un dossier autorisé.", {"location":string_prop("Chemin alias/relatif.")},["location"]),

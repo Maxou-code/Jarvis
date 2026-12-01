@@ -138,11 +138,20 @@ Les réglages principaux se trouvent dans [`config.py`](config.py) :
 ```python
 MODEL = "Jarvis-3.5"
 URL = "http://localhost:11434/api/chat"
+OLLAMA_TIMEOUT_ENABLED = False
+OLLAMA_CONTEXT_LENGTH = 16_384
+OLLAMA_MAX_CONTEXT_LENGTH = 262_144
+TOOL_ROUND_LIMIT_ENABLED = False
+HISTORY_LIMIT_ENABLED = False
 ENGINEERING_MODE_DEFAULT = True
 ```
 
 - `MODEL` doit correspondre exactement à un modèle disponible dans Ollama.
 - `URL` pointe vers l'API de chat Ollama.
+- `OLLAMA_TIMEOUT_ENABLED` active les délais d'attente pour les requêtes Ollama ; à `False`, elles n'ont pas de limite de temps.
+- `OLLAMA_CONTEXT_LENGTH` définit le contexte initial et `OLLAMA_MAX_CONTEXT_LENGTH` le plafond d'augmentation automatique après une erreur de longueur. La valeur de plafond `262_144` correspond à Qwen3.5-9B ; elle peut être réduite si la mémoire disponible est insuffisante.
+- `TOOL_ROUND_LIMIT_ENABLED` active la limite de 50 cycles d'outils par demande.
+- `HISTORY_LIMIT_ENABLED` active la limite de 36 messages conservés dans le contexte.
 - `ENGINEERING_MODE_DEFAULT` choisit l'état initial du bouton ingénieur.
 - Les constantes de limites (durée Python, taille des fichiers et historique) sont également définies dans ce fichier.
 
@@ -365,7 +374,7 @@ La documentation détaillée est organisée dans [`Docs/`](Docs/) :
 - [`Docs/tools.md`](Docs/tools.md) : catalogue des outils proposés au modèle ;
 - [`Docs/security.md`](Docs/security.md) : chemins autorisés, runner, bureau et données locales ;
 - [`Docs/development.md`](Docs/development.md) : tests, conventions et évolution du projet ;
-- [`Docs/cadquery.md`](Docs/cadquery.md) : aide-mémoire CadQuery ;
+- [`DocsCADQuery/`](DocsCADQuery/) : guide, opérations, conception mécanique, dépannage et exemples CadQuery ;
 - [`Docs/engineering.md`](Docs/engineering.md) : outils numériques et rapports techniques ;
 - [`Docs/credits.md`](Docs/credits.md) : ressources tierces utilisées par l'interface.
 
