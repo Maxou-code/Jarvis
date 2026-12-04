@@ -100,6 +100,47 @@ def render_code_block(tokens, idx, options, env):
 
 
 _MD.renderer.rules["fence"] = render_code_block
+_LARGE_CODE_THRESHOLD = 128 * 1024
+_CODE_LOAD_CHUNK_SIZE = 32 * 1024
+
+
+def _json_response_as_code(markdown):
+    text = (markdown or "").replace("\r\n", "\n").replace("\r", "\n")
+    stripped = text.strip()
+    if not stripped.startswith(("{", "[")):
+        return text
+
+    try:
+        parsed = json.loads(stripped)
+    except (json.JSONDecodeError, TypeError):
+        return text
+
+    if not isinstance(parsed, (dict, list)):
+        return text
+
+    formatted = json.dumps(parsed, ensure_ascii=False, indent=2)
+    return f"```json\n{formatted}\n```"
+
+
+def raw_code_block_html(code="", language="text", loading=False):
+    language = str(language or "text")
+    content = "Chargement du code..." if loading else str(code or "")
+    longest_backtick_run = max(
+        (len(run) for run in re.findall(r"`+", content)),
+        default=0,
+    )
+    fence = "`" * max(3, longest_backtick_run + 1)
+    rendered = _MD.render(f"{fence}{language}\n{content}\n{fence}")
+    if loading:
+        rendered = rendered.replace(
+            "<pre><code>",
+            '<pre><code data-loading="true">'
+            '<span class="code-loading">Chargement du code...</span>',
+            1,
+        )
+    return rendered
+
+
 def prepare_markdown_for_qt(markdown):
     """Force les retours à la ligne simples sans toucher aux blocs de code."""
     lines = (markdown or "").replace("\r\n", "\n").replace("\r", "\n").replace("\t", "    ").split("\n")
@@ -236,6 +277,15 @@ MARKDOWN_CSS = """
         white-space: pre;
         overflow-wrap: normal;
         overflow-x: auto;
+        max-height: 60vh;
+    }
+    .code-block[data-language="json"] pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .code-loading {
+        color: #9CCBD5;
+        font-style: italic;
     }
     ul, ol { margin: 5px 0 8px; padding-left: 23px; }
     li { margin: 2px 0; }
@@ -362,6 +412,7 @@ class MarkdownWebView(QWebEngineView):
         self._page_ready = False
         self._pending_body_html = None
         self._markdown_source = ""
+        self._pending_code = None
         # Re-mesure (anti-rebond) après chaque changement de largeur de la vue.
         self._measure_timer = QTimer(self)
         self._measure_timer.setSingleShot(True)
@@ -403,7 +454,7 @@ class MarkdownWebView(QWebEngineView):
 
     @staticmethod
     def _body_html(markdown):
-        text = (markdown or "").replace("\r\n", "\n").replace("\r", "\n")
+        text = _json_response_as_code(markdown)
         # Ferme provisoirement un bloc de code incomplet pendant le streaming.
         fences = sum(1 for line in text.split("\n") if line.lstrip().startswith("```"))
         if fences % 2:
@@ -412,7 +463,25 @@ class MarkdownWebView(QWebEngineView):
 
     def set_markdown(self, markdown):
         self._markdown_source = markdown or ""
+        self._pending_code = None
         body_html = self._body_html(self._markdown_source)
+        self._set_body_html(body_html)
+
+    def set_code(self, code, language="text"):
+        self._markdown_source = ""
+        code = str(code or "")
+        self._pending_code = None
+        if len(code) > _LARGE_CODE_THRESHOLD:
+            self._pending_code = {
+                "text": code,
+                "offset": 0,
+                "language": language,
+            }
+            self._set_body_html(raw_code_block_html(language=language, loading=True))
+        else:
+            self._set_body_html(raw_code_block_html(code, language))
+
+    def _set_body_html(self, body_html):
         self._html_generation += 1
 
         # Le premier chargement crée le document et applique le CSS.
@@ -438,8 +507,10 @@ class MarkdownWebView(QWebEngineView):
             body_html = self._pending_body_html
             self._pending_body_html = None
             self._inject_body_html(body_html)
-        else:
+        elif self._pending_code is None:
             self._measure_content(self._html_generation)
+        else:
+            self._load_next_code_chunk(self._html_generation)
 
     def _inject_body_html(self, body_html):
         generation = self._html_generation
@@ -450,9 +521,59 @@ class MarkdownWebView(QWebEngineView):
 
         def updated(_result):
             if generation == self._html_generation:
-                self._measure_content(generation)
+                if self._pending_code is None:
+                    self._measure_content(generation)
+                else:
+                    self._measure_content(generation)
+                    self._load_next_code_chunk(generation)
 
         self.page().runJavaScript(script, updated)
+
+    def _load_next_code_chunk(self, generation):
+        if (
+            generation != self._html_generation
+            or self._pending_code is None
+            or not self._page_ready
+        ):
+            return
+
+        pending = self._pending_code
+        start = pending["offset"]
+        end = min(start + _CODE_LOAD_CHUNK_SIZE, len(pending["text"]))
+        chunk = pending["text"][start:end]
+        pending["offset"] = end
+        encoded_chunk = json.dumps(chunk, ensure_ascii=False)
+        script = (
+            "(() => {"
+            "const code = document.querySelector('.code-block pre code');"
+            "if (!code) return false;"
+            "if (code.dataset.loading === 'true') {"
+            "code.textContent = '';"
+            "code.dataset.loading = 'false';"
+            "}"
+            f"code.appendChild(document.createTextNode({encoded_chunk}));"
+            "return true;"
+            "})()"
+        )
+
+        def loaded(_result):
+            if generation != self._html_generation or self._pending_code is None:
+                return
+            if _result is not True:
+                language = self._pending_code["language"]
+                self._pending_code = None
+                self._set_body_html(raw_code_block_html(
+                    "Erreur lors du chargement du bloc de code.",
+                    language,
+                ))
+                return
+            if self._pending_code["offset"] >= len(self._pending_code["text"]):
+                self._pending_code = None
+                self._measure_content(generation)
+            else:
+                QTimer.singleShot(0, lambda: self._load_next_code_chunk(generation))
+
+        self.page().runJavaScript(script, loaded)
 
     def _measure_content(self, generation=None):
         if not self._page_ready:

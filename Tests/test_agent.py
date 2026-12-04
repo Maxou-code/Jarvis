@@ -72,7 +72,74 @@ class AgentRequestTests(unittest.TestCase):
             "plot_function",
             {tool["function"]["name"] for tool in payload["tools"]},
         )
-        self.assertEqual(payload["options"]["num_ctx"], agent.OLLAMA_CONTEXT_LENGTH)
+        self.assertEqual(payload["options"]["num_predict"], -1)
+        self.assertNotIn("num_ctx", payload["options"])
+
+    def test_stream_chat_concatenates_long_output_and_reports_stop_reason(self):
+        expected_content = "Réponse longue. " * 20_000
+
+        class Response:
+            ok = True
+
+            def iter_lines(self, decode_unicode=False):
+                midpoint = len(expected_content) // 2
+                return iter([
+                    json.dumps({
+                        "message": {"content": expected_content[:midpoint]},
+                        "done": False,
+                    }),
+                    json.dumps({
+                        "message": {"content": expected_content[midpoint:]},
+                        "done": True,
+                        "done_reason": "length",
+                    }),
+                ])
+
+            def close(self):
+                pass
+
+        with patch("Core.agent.requests.post", return_value=Response()):
+            result = agent.stream_chat()
+
+        self.assertEqual(result["content"], expected_content)
+        self.assertEqual(result["done_reason"], "length")
+
+    def test_length_stop_reason_is_reported_without_changing_response_content(self):
+        previous_messages = agent.messages
+        agent.messages = [{"role": "system", "content": "system"}]
+        events = []
+        try:
+            with (
+                patch.object(agent, "ensure_system_prompt"),
+                patch.object(
+                    agent,
+                    "stream_chat",
+                    return_value={
+                        "role": "assistant",
+                        "content": '{"result": "texte complet"}',
+                        "done_reason": "length",
+                    },
+                ),
+            ):
+                agent.ask_jarvis(
+                    "Retourne du JSON",
+                    callbacks={
+                        "on_tool": lambda state, name, details: events.append(
+                            (state, name, details)
+                        )
+                    },
+                )
+
+            self.assertEqual(
+                agent.messages[-1]["content"],
+                '{"result": "texte complet"}',
+            )
+            self.assertEqual(events[0][0:2], (
+                "Avertissement",
+                "Réponse potentiellement incomplète",
+            ))
+        finally:
+            agent.messages = previous_messages
 
     def test_model_response_can_be_enabled_in_console(self):
         class Response:
@@ -193,43 +260,18 @@ class AgentRequestTests(unittest.TestCase):
             for call in print_output.call_args_list
         ))
 
-    def test_history_trimming_starts_at_a_user_message(self):
+    def test_conversation_history_is_not_trimmed(self):
         previous_messages = agent.messages
-        agent.messages = [
-            {"role": "system", "content": "system"},
-            {"role": "user", "content": "old request"},
-            {"role": "assistant", "content": "old answer"},
-            {"role": "user", "content": "recent request"},
-            {"role": "assistant", "content": "recent answer"},
-            {"role": "user", "content": "latest request"},
-            {"role": "assistant", "content": "latest answer"},
-        ]
-        try:
-            with (
-                patch.object(agent, "MAX_HISTORY_MESSAGES", 4),
-                patch.object(agent, "HISTORY_LIMIT_ENABLED", True),
-            ):
-                agent.trim_history()
-
-            self.assertEqual(
-                [message["role"] for message in agent.messages],
-                ["system", "user", "assistant", "user", "assistant"],
-            )
-            self.assertEqual(agent.messages[1]["content"], "recent request")
-        finally:
-            agent.messages = previous_messages
-
-    def test_history_limit_is_disabled_by_default(self):
-        previous_messages = agent.messages
-        agent.messages = [{"role": "system", "content": "system"}] + [
+        history = [
             {"role": "user", "content": f"message {index}"}
             for index in range(40)
         ]
         try:
-            with patch.object(agent, "HISTORY_LIMIT_ENABLED", False):
-                agent.trim_history()
+            agent.set_conversation_history(history)
 
             self.assertEqual(len(agent.messages), 41)
+            self.assertEqual(agent.messages[1]["content"], "message 0")
+            self.assertEqual(agent.messages[-1]["content"], "message 39")
         finally:
             agent.messages = previous_messages
 
@@ -314,7 +356,7 @@ class AgentRequestTests(unittest.TestCase):
         finally:
             agent.messages = previous_messages
 
-    def test_context_length_error_increases_context_and_keeps_history(self):
+    def test_context_length_error_is_reported_without_retry_or_truncation(self):
         previous_messages = agent.messages
         agent.messages = [
             {"role": "system", "content": "system"},
@@ -332,35 +374,45 @@ class AgentRequestTests(unittest.TestCase):
         error = agent.requests.exceptions.HTTPError("400 Bad Request")
         error.response = response
         requests_seen = []
-        context_lengths = []
+        events = []
 
-        def stream_chat(context_length, **kwargs):
+        def stream_chat(**kwargs):
             requests_seen.append([message.copy() for message in agent.messages])
-            context_lengths.append(context_length)
-            if len(requests_seen) == 1:
-                raise error
-            return {"role": "assistant", "content": "Réponse"}
+            raise error
 
         try:
             with (
                 patch.object(agent, "ensure_system_prompt"),
-                patch.object(agent, "OLLAMA_CONTEXT_LENGTH", 8192),
-                patch.object(agent, "OLLAMA_MAX_CONTEXT_LENGTH", 16384),
                 patch.object(agent, "stream_chat", side_effect=stream_chat),
                 patch("builtins.print"),
             ):
-                agent.ask_jarvis("nouvelle demande")
+                agent.ask_jarvis(
+                    "nouvelle demande",
+                    callbacks={
+                        "on_tool": lambda state, name, details: events.append(
+                            (state, name, details)
+                        )
+                    },
+                )
 
-            self.assertEqual(len(requests_seen), 2)
-            self.assertEqual(context_lengths, [8192, 16384])
-            for request_messages in requests_seen:
-                self.assertIn("ancienne demande", [
-                    message.get("content") for message in request_messages
-                ])
-            self.assertIn("nouvelle demande", [
-                message.get("content") for message in requests_seen[1]
+            self.assertEqual(len(requests_seen), 1)
+            self.assertIn("ancienne demande", [
+                message.get("content") for message in requests_seen[0]
             ])
-            self.assertEqual(agent.messages[-1]["content"], "Réponse")
+            self.assertIn("nouvelle demande", [
+                message.get("content") for message in requests_seen[0]
+            ])
+            self.assertIn(
+                ("Erreur système", "Contexte Ollama"),
+                [(state, name) for state, name, _ in events],
+            )
+            self.assertIn("Ollama indique", agent.messages[-1]["content"])
+            self.assertIn("ancienne demande", [
+                message.get("content") for message in agent.messages
+            ])
+            self.assertTrue(agent._is_context_length_error(
+                RuntimeError("Erreur renvoyée par Ollama : context length exceeded")
+            ))
         finally:
             agent.messages = previous_messages
 

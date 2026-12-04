@@ -9,15 +9,11 @@ Les principaux réglages sont définis dans `config.py`.
 | `MODEL` | `Jarvis-3.5` | Nom exact du modèle Ollama |
 | `URL` | `http://localhost:11434/api/chat` | Endpoint de chat |
 | `OLLAMA_TIMEOUT_ENABLED` | `False` | Active les délais d'attente Ollama (`REQUEST_TIMEOUT` pour le chat, 10 s pour la lecture du Modelfile) |
-| `OLLAMA_CONTEXT_LENGTH` | `16 384` | Taille de contexte initiale transmise à Ollama |
-| `OLLAMA_MAX_CONTEXT_LENGTH` | `262 144` | Plafond auquel Jarvis augmente progressivement `num_ctx` après une erreur de contexte |
 | `TOOL_ROUND_LIMIT_ENABLED` | `False` | Active la limite de `MAX_TOOL_ROUNDS` cycles d'outils (50) par demande |
-| `HISTORY_LIMIT_ENABLED` | `False` | Active la limite de `MAX_HISTORY_MESSAGES` messages (36) conservés dans le contexte |
 | `WORKSPACE` | `%USERPROFILE%\Jarvis_Workspace` | Racine des sorties locales |
 | `ENGINEERING_MODE_DEFAULT` | `True` | État initial du bouton ingénieur |
 | `THINK_ENABLED` | `True` | État initial de la réflexion |
 | `MODEL_OUTPUT_TO_CONSOLE` | `False` | Affiche le texte généré par le modèle dans la console |
-| `MAX_HISTORY_MESSAGES` | `36` | Messages conservés dans le contexte |
 | `MAX_TOOL_ROUNDS` | `50` | Cycles maximums outil/modèle |
 | `MAX_PYTHON_SECONDS` | `30` | Durée maximale d'un script Python |
 | `MAX_PYTHON_OUTPUT` | `20 000` | Sortie Python maximale |
@@ -26,13 +22,19 @@ Les principaux réglages sont définis dans `config.py`.
 | `MAX_FILE_SIZE` | `1 000 000` | Taille maximale pour certaines lectures |
 | `SURFACE_RESOLUTION_DEFAULT` | `301` | Résolution initiale des surfaces |
 
-Les constantes complètes sont disponibles dans `config.py` et peuvent être
-ajustées pour la machine.
+Jarvis transmet l'historique complet à Ollama sans plafonner ni tronquer sa taille.
+Jarvis demande aussi à Ollama une génération sans plafond de tokens (`num_predict = -1`).
+La fenêtre de contexte reste configurée côté Ollama dans le Modelfile de chaque
+modèle (`num_ctx`) et dépend de la mémoire disponible. Après modification du
+Modelfile, recréez le modèle avec `ollama create Jarvis-3.5 -f .\Jarvis-3.5` (ou la commande
+correspondante pour Jarvis-3.8). Une fenêtre plus grande augmente les besoins en
+mémoire. Si Ollama dépasse la fenêtre configurée, Jarvis affiche l'erreur retournée
+sans réessayer ni supprimer de messages ; s'il termine une réponse avec
+`done_reason = "length"`, Jarvis conserve le texte reçu et affiche un avertissement.
+La limite de contexte du modèle et les ressources matérielles d'Ollama ne peuvent
+pas être supprimées par l'application.
 
-Le plafond `262 144` correspond à la longueur de contexte native de Qwen3.5-9B.
-La mémoire nécessaire augmente avec le contexte ; si Ollama ne peut pas réserver
-assez de mémoire, réduisez `OLLAMA_MAX_CONTEXT_LENGTH`. Pour un autre modèle,
-utilisez son plafond de contexte documenté.
+Les autres constantes sont disponibles dans `config.py`.
 
 ## Fichiers locaux
 

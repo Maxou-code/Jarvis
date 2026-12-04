@@ -222,8 +222,9 @@ class CollapsiblePanel(QFrame):
         self.body._markdown_source = self.current_markdown
         self.body.set_markdown(self.current_markdown)
 
-    def set_plain_text(self, text):
-        self.set_markdown(str(text).replace("\n", "  \n"))
+    def set_code(self, code, language="json"):
+        self.current_markdown = ""
+        self.body.set_code(code, language)
 
     def append(self, text):
         self.current_markdown += str(text)
@@ -389,17 +390,14 @@ class MarkdownMessage(QFrame):
             self._fitting = False
 
 
-def tool_details_to_markdown(details):
-    """Présente les structures d'outils lisiblement, sans perdre le Markdown texte."""
+def tool_details_to_plain_text(details):
+    """Formate les structures JSON sans les passer par le rendu Markdown."""
     if isinstance(details, (dict, list)):
-        return "```json\n" + json.dumps(details, ensure_ascii=False, indent=2) + "\n```"
+        return json.dumps(details, ensure_ascii=False, indent=2)
 
     text = str(details or "")
-    stripped = text.strip()
-    if stripped:
-        try:
-            parsed = json.loads(stripped)
-        except (json.JSONDecodeError, TypeError):
-            return text
-        return "```json\n" + json.dumps(parsed, ensure_ascii=False, indent=2) + "\n```"
-    return "_Aucun détail fourni._"
+    try:
+        parsed = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return text
+    return json.dumps(parsed, ensure_ascii=False, indent=2)

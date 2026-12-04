@@ -39,7 +39,6 @@ from config import (
     CONTENT_SIDE_MARGIN,
     ENGINEERING_MODE_DEFAULT,
     ENTRY_MAX_WIDTH,
-    MAX_ERROR_DETAILS,
     MODEL,
     WORKSPACE,
 )
@@ -52,7 +51,7 @@ from UI.attachment_preview import (
 )
 from UI.markdown_view import MarkdownWebView, render_markdown
 from UI.preview_panel import PreviewPanel
-from UI.widgets import MarkdownMessage, tool_details_to_markdown
+from UI.widgets import MarkdownMessage, tool_details_to_plain_text
 from UI.worker import AgentWorker
 
 
@@ -1114,12 +1113,14 @@ class JarvisWindow(QMainWindow):
             self.current_response_view = None
         return self.current_assistant_bubble
 
-    def add_system_panel(self, title, details, expanded=False):
+    def add_system_panel(self, title, details, expanded=False, max_height=None):
         bubble = self.ensure_assistant_bubble()
-        panel = bubble.add_panel(title, expanded=expanded)
+        panel = bubble.add_panel(
+            title, expanded=expanded, max_height=max_height
+        )
         if isinstance(details, (dict, list)):
             details = json.dumps(details, ensure_ascii=False, indent=2)
-        panel.set_markdown(tool_details_to_markdown(details)[:MAX_ERROR_DETAILS])
+        panel.set_code(tool_details_to_plain_text(details), "json")
         self.scroll_to_bottom()
         return panel
 
@@ -1652,8 +1653,16 @@ class JarvisWindow(QMainWindow):
                 self._persist_generation_conversation()
                 return
         title = f"{state} - {name}"
+        is_cadquery_guide = (
+            name == "read_cadquery_guide"
+            and state == "Résultat"
+        )
         if visible:
-            self.add_system_panel(title, details)
+            self.add_system_panel(
+                title,
+                details,
+                expanded=is_cadquery_guide,
+            )
         conversation["messages"].append({
             "role": "system",
             "title": title,
@@ -1661,6 +1670,7 @@ class JarvisWindow(QMainWindow):
                 json.dumps(details, ensure_ascii=False, indent=2)
                 if isinstance(details, (dict, list)) else str(details or "")
             ),
+            "expanded": is_cadquery_guide,
         })
         self._persist_generation_conversation()
         # Un nouvel appel d'outil peut être suivi d'un nouveau cycle de réflexion.
